@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 正式發布（HostKVM 共用伺服器，/srv/dualplate/deploy.sh，root 執行）。
-# 由 GitHub Actions 經 deploy-dualplate 帳號呼叫：deploy.sh <API 映像@sha256> <web 映像@sha256>
+# 正式發布（HostKVM 共用伺服器，裝在 /usr/local/sbin/dualplate-deploy，root 執行）。
+# 由 GitHub Actions 經 deploy-dualplate 帳號呼叫：dualplate-deploy <API 映像@sha256> <web 映像@sha256>
 set -euo pipefail
-ROOT=/srv/dualplate
+ROOT=/srv/apps/dualplate
 REGISTRY=asia-east2-docker.pkg.dev/dualplate-511819/dualplate
 ADMIN_DOMAIN="${ADMIN_DOMAIN:-dualplateadmin.masterappinc.com}"
 MOBILE_DOMAIN="${MOBILE_DOMAIN:-dualplate.masterappinc.com}"
@@ -45,7 +45,7 @@ printf 'Pulling release images.\n'
 docker pull "$new_api" >/dev/null || { printf 'API image pull failed.\n' >&2; exit 9; }
 docker pull "$new_web" >/dev/null || { printf 'Web image pull failed.\n' >&2; exit 9; }
 if [[ -f data/app.sqlite ]]; then
-  "$ROOT/backup-to-gcs.sh" || { printf 'Pre-release backup failed; release stopped.\n' >&2; exit 4; }
+  /usr/local/sbin/dualplate-backup || { printf 'Pre-release backup failed; release stopped.\n' >&2; exit 4; }
 else
   [[ -z "$old_api" && -z "$old_web" ]] || { printf 'Existing release has no database; refusing update.\n' >&2; exit 4; }
   printf 'First deployment: no database exists yet.\n'

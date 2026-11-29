@@ -1,4 +1,5 @@
-# 伺服器上的位置：/srv/dualplate/compose.yaml（HostKVM 共用伺服器）。
+# 伺服器上的位置：/srv/apps/dualplate/compose.yaml（HostKVM 共用伺服器；2026-11-30 前在 /srv/dualplate/）。
+# 容器內的路徑仍是 /srv/dualplate/{data,backups,logs}（app.env 的 DB_PATH、BACKUP_DIR、LOG_DIR），只有主機那邊搬了。
 # web 加入共用 Caddy 的 edge 網絡；api 只在本產品的 internal 網絡。用容器名稱互連，避免和其他產品的服務名稱相撞。
 name: dualplate
 services:
@@ -6,15 +7,15 @@ services:
     image: ${API_IMAGE:?API_IMAGE required}
     container_name: dualplate-api
     restart: unless-stopped
-    env_file: /srv/dualplate/app.env
+    env_file: /srv/apps/dualplate/app.env
     volumes:
-      - /srv/dualplate/data:/srv/dualplate/data
-      - /srv/dualplate/backups:/srv/dualplate/backups
-      - /srv/dualplate/logs:/srv/dualplate/logs
+      - /srv/apps/dualplate/data:/srv/dualplate/data
+      - /srv/apps/dualplate/backups:/srv/dualplate/backups
+      - /srv/apps/dualplate/logs:/srv/dualplate/logs
     networks: [internal]
     # 平時約 100MB；批文卡 OCR 時會升高（兩個中文、一個英文辨識程式常駐，閒置 5 分鐘關閉）。
     # 2026-11-23 管理者同意由 768MB 調高：768MB 容器實測兩個中文辨識程式最高約 710MB，加上伺服器本身太接近上限。
-    # 改這裏不會隨推送生效：要同步改伺服器上的 /srv/dualplate/compose.yaml 並重建 api 容器
+    # 改這裏不會隨推送生效：要同步改伺服器上的 /srv/apps/dualplate/compose.yaml 並重建 api 容器
     mem_limit: 1024m
   web:
     image: ${WEB_IMAGE:?WEB_IMAGE required}
@@ -26,7 +27,7 @@ services:
       MOBILE_DOMAIN: ${MOBILE_DOMAIN:-dualplate.masterappinc.com}
     # 安卓 APK 放在主機這個資料夾，Caddy 以 /download/dualplate.apk 提供（deploy/web/Caddyfile）
     volumes:
-      - /srv/dualplate/download:/srv/apk:ro
+      - /srv/apps/dualplate/download:/srv/apk:ro
     networks: [edge, internal]
     mem_limit: 64m
 networks:

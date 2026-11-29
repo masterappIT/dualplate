@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 1 | 正式主機是 HostKVM 共用伺服器（香港，`45.134.82.239`），兩個網域的 DNS 都指向它。小程序另要已備案網域，見第三節第 5 項 | 負責人 | ☑ |
 | 2 | 兩個子網域（管理端、客戶端）都有 HTTPS 憑證：Let's Encrypt，2027-01-17 到期，由共用 Caddy 自動續期 | 負責人 | ☑ |
-| 3 | 伺服器 `/srv/dualplate/app.env` 的 `DEMO_SEED=0`，`PUBLIC_BASE_URL` 是客戶端網址；改設定時同步更新 Secret Manager 的副本 `dualplate-app-env`（`docs/deploy.md`「改設定與微信小程序」） | 負責人 | ☑ |
+| 3 | 伺服器 `/srv/apps/dualplate/app.env` 的 `DEMO_SEED=0`，`PUBLIC_BASE_URL` 是客戶端網址；改設定時同步更新 Secret Manager 的副本 `dualplate-app-env`（`docs/deploy.md`「改設定與微信小程序」） | 負責人 | ☑ |
 | 4 | `curl https://dualplate.masterappinc.com/api/health` 和 `curl https://dualplateadmin.masterappinc.com/api/health` 都回 `ok: true`、`database: ok` | 負責人 | ☑ |
 | 5 | 每日備份（香港 03:15）和發布前備份都會執行，並上傳到 `gs://dualplate-511819-backups`（保留 35 天）。10/21 起每天都有，記錄沒有失敗 | 負責人 | ☑ |
 | 6 | 還原演練：從 GCS 取一份備份到隔離的位置，完整性檢查 `ok`，筆數核對無誤（`docs/deploy.md`「第一個管理員與還原演練」）。HostKVM 不提供磁碟快照，所以異地備份是唯一的機外副本 | 負責人 | ☐ |
@@ -29,7 +29,7 @@
 2. 導入前先手動跑一次備份，確認 GCS 有當日備份：
 
    ```bash
-   ssh masterapp-prod 'sudo /srv/dualplate/backup-to-gcs.sh'
+   ssh masterapp-prod 'sudo /usr/local/sbin/dualplate-backup'
    ```
 
 3. 登入管理端抽查：每位客戶的牌照數、批文卡卡面、到期日、司機登記。
@@ -38,7 +38,7 @@
 
 | # | 項目 | 完成 |
 |---|---|---|
-| 1 | 內部員工試用一週，每日看錯誤記錄（伺服器 `/srv/dualplate/logs/<日期>.log`；沒有錯誤時不會產生檔案），有錯誤先修 | ☐ |
+| 1 | 內部員工試用一週，每日看錯誤記錄（伺服器 `/srv/apps/dualplate/logs/<日期>.log`；沒有錯誤時不會產生檔案），有錯誤先修 | ☐ |
 | 2 | 為客戶填好「顧問」資料（客戶詳情 → 顧問），客戶端才有致電和微信按鈕 | ☐ |
 | 3 | 委託範圍按實際設定（例如李先生：香港公司客戶自理、內地公司委託我們），今日工作不會派錯 | ☐ |
 | 4 | 「開通客戶登入」後，把系統產生的轉發文字傳給客戶；第一次登入會有 3 步導覽 | ☐ |
@@ -46,9 +46,9 @@
 
 ## 四、回滾方法（出事時）
 
-1. 如果是資料問題，在正式主機（`ssh masterapp-prod`）執行 `sudo docker compose --env-file /srv/dualplate/deploy.env -f /srv/dualplate/compose.yaml stop api`。
-2. 如果是資料問題，按 `docs/deploy.md` 的事故還原步驟，先保留故障檔，再把已核對的備份放回 `/srv/dualplate/data/app.sqlite`。
-3. 如果是新版程式的問題：用 `sudo /srv/dualplate/rollback.sh <舊API映像@sha256> <舊web映像@sha256>` 切回舊摘要。
+1. 如果是資料問題，在正式主機（`ssh masterapp-prod`）執行 `sudo docker compose --env-file /srv/apps/dualplate/deploy.env -f /srv/apps/dualplate/compose.yaml stop api`。
+2. 如果是資料問題，按 `docs/deploy.md` 的事故還原步驟，先保留故障檔，再把已核對的備份放回 `/srv/apps/dualplate/data/app.sqlite`。
+3. 如果是新版程式的問題：用 `sudo /usr/local/sbin/dualplate-rollback <舊API映像@sha256> <舊web映像@sha256>` 切回舊摘要。
 4. 若曾停用 API，重新啟動容器；用兩個網域的 `/api/health` 確認。
 5. 在「設定 → 操作記錄」查出事時段的操作，判斷要補錄哪些資料。
 

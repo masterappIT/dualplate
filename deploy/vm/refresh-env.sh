@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 更換 API 環境設定：refresh-env.sh <新 app.env 檔>（root 執行）。
-# 以權限 600 原子替換 /srv/dualplate/app.env，只重建 api 並檢查健康；失敗就還原舊檔。新檔用完即刪除。
+# 更換 API 環境設定：dualplate-refresh-env <新 app.env 檔>（裝在 /usr/local/sbin/dualplate-refresh-env，root 執行）。
+# 以權限 600 原子替換 /srv/apps/dualplate/app.env，只重建 api 並檢查健康；失敗就還原舊檔。新檔用完即刪除。
 set -euo pipefail
 [[ "${EUID}" -eq 0 ]] || { printf 'Run as root.\n' >&2; exit 2; }
-ROOT=/srv/dualplate
+ROOT=/srv/apps/dualplate
 source_file="${1:?New app.env file required}"
 cd "$ROOT"
 exec 9>"$ROOT/deploy.lock"

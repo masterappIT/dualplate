@@ -3,11 +3,12 @@
 # 用法：APP_ENV_FILE=<app.env> DEPLOY_PUBKEY=<部署公鑰> bootstrap.sh
 # - 先把 deploy/ 送到 /tmp/dualplate-deploy
 # - APP_ENV_FILE：從 Secret Manager dualplate-app-env 原樣抄出的檔案；只在伺服器還沒有 app.env 時放入，用完即刪除
-# - DEPLOY_PUBKEY：GitHub Actions 部署用的 ed25519 公鑰；deploy-dualplate 帳號登入後只能執行 deploy.sh
-# 共用 Caddy 的網域設定 dualplate.caddy 不在這裏安裝：要等 DNS 指向本伺服器後才放入（見 docs/deploy.md）。
+# - DEPLOY_PUBKEY：GitHub Actions 部署用的 ed25519 公鑰；deploy-dualplate 帳號登入後只能執行 /usr/local/sbin/dualplate-deploy
+# 位置按公司規範：設定和資料在 /srv/apps/dualplate/，腳本在 /usr/local/sbin/dualplate-*（2026-11-30 前在 /srv/dualplate/）。
+# 共用 Caddy 的網域設定 dualplate.caddy 不在這裏安裝：要等 DNS 指向本伺服器後才直接放到 /srv/infra/sites/（見 docs/deploy.md）。
 set -euo pipefail
 [[ "${EUID}" -eq 0 ]] || { printf 'Run as root.\n' >&2; exit 2; }
-ROOT=/srv/dualplate
+ROOT=/srv/apps/dualplate
 SRC=/tmp/dualplate-deploy
 USER_NAME=deploy-dualplate
 PUB="${DEPLOY_PUBKEY:?DEPLOY_PUBKEY required}"
@@ -30,13 +31,13 @@ fi
 [[ -n "${APP_ENV_FILE:-}" && -f "$APP_ENV_FILE" ]] && shred -u "$APP_ENV_FILE"
 
 install -m 0644 -o root -g root "$SRC/compose.yaml" "$ROOT/compose.yaml"
-for script in deploy rollback backup-to-gcs refresh-env; do
-  install -m 0755 -o root -g root "$SRC/vm/$script.sh" "$ROOT/$script.sh"
-done
-install -m 0644 -o root -g root "$SRC/vm/dualplate.caddy" "$ROOT/dualplate.caddy"
+install -m 0755 -o root -g root "$SRC/vm/deploy.sh" /usr/local/sbin/dualplate-deploy
+install -m 0755 -o root -g root "$SRC/vm/rollback.sh" /usr/local/sbin/dualplate-rollback
+install -m 0755 -o root -g root "$SRC/vm/refresh-env.sh" /usr/local/sbin/dualplate-refresh-env
+install -m 0755 -o root -g root "$SRC/vm/backup-to-gcs.sh" /usr/local/sbin/dualplate-backup
 install -m 0644 "$SRC/vm/backup.cron" /etc/cron.d/dualplate-backup
 
-# 部署帳號：只能用金鑰登入，登入後只會執行 deploy.sh；不能開 shell、不能轉發連線，不在 docker 群組
+# 部署帳號：只能用金鑰登入，登入後只會執行 dualplate-deploy；不能開 shell、不能轉發連線，不在 docker 群組
 install -m 0755 -o root -g root "$SRC/vm/deploy-ssh.sh" /usr/local/bin/dualplate-deploy-ssh
 id "$USER_NAME" >/dev/null 2>&1 || useradd -m -s /bin/sh "$USER_NAME"
 passwd -l "$USER_NAME" >/dev/null
@@ -46,7 +47,7 @@ printf 'restrict,command="/usr/local/bin/dualplate-deploy-ssh" %s\n' "$(head -1 
 chown root:root "$home/.ssh/authorized_keys"
 chmod 644 "$home/.ssh/authorized_keys"
 tmp="$(mktemp)"
-printf '%s ALL=(root) NOPASSWD: %s/deploy.sh\n' "$USER_NAME" "$ROOT" > "$tmp"
+printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/dualplate-deploy\n' "$USER_NAME" > "$tmp"
 visudo -cqf "$tmp"
 install -m 440 -o root -g root "$tmp" /etc/sudoers.d/dualplate-deploy
 rm -f "$tmp"

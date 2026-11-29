@@ -18,7 +18,7 @@ flowchart LR
   Web --> Admin[管理端靜態檔]
   Web --> Mobile[客戶端 H5 靜態檔]
   Web -->|/api, /r| API[dualplate-api: Node 24]
-  API --> DB[/srv/dualplate/data/app.sqlite]
+  API --> DB[/srv/apps/dualplate/data/app.sqlite]
   DB --> Backup[每日備份 + 發布前備份]
   Backup --> GCS[gs://dualplate-511819-backups/dualplate 35 天]
   GitHub[GitHub Actions 建置] --> Registry[Artifact Registry 摘要映像]
@@ -35,16 +35,30 @@ flowchart LR
 
 ## 伺服器上的檔案
 
-全部在 `/srv/dualplate/`，由 `deploy/vm/bootstrap.sh` 安裝：
+位置跟公司規範（MasterApp-infra README）：設定和資料在 `/srv/apps/dualplate/`，腳本在 `/usr/local/sbin/dualplate-*`，Caddy 網域設定只在 `/srv/infra/sites/dualplate.caddy`。全部由 `deploy/vm/bootstrap.sh` 安裝。2026-11-30 前全部放在 `/srv/dualplate/`，經管理者同意搬到現在的位置（方案和記錄見 `docs/tasks/server-layout-cleanup-plan.md`）。
+
+`/srv/apps/dualplate/`：
 
 | 檔案 | 內容 |
 |---|---|
 | `compose.yaml` | 來自 `deploy/compose.yaml`：`dualplate-api` 只接本產品的內部網絡；`dualplate-web` 另接共用 Caddy 的 `edge` 網絡。記憶體上限 api 768MB、web 64MB |
-| `deploy.env` | 現行映像摘要和兩個網域，由 `deploy.sh` 寫入 |
+| `deploy.env` | 現行映像摘要和兩個網域，由 `dualplate-deploy` 寫入 |
 | `app.env` | API 環境設定，權限 600，只在伺服器上；副本在 Secret Manager `dualplate-app-env` |
-| `data/`、`backups/`、`logs/` | SQLite、本機備份（保留 7 天）、錯誤記錄；擁有者 10001，權限 700 |
-| `deploy.sh`、`rollback.sh`、`backup-to-gcs.sh`、`refresh-env.sh` | 來自 `deploy/vm/`，root 擁有 |
-| `dualplate.caddy` | 共用 Caddy 的網域設定，來源是本 repo 的 `deploy/vm/dualplate.caddy`；`bootstrap.sh` 只放到這裏，要按下面「首次安裝」的指令手動裝到 `/srv/infra/sites/dualplate.caddy`。用 `import access_log` 把請求記錄寫到共用 Caddy 的 `/data/access.log`；共用 Caddyfile 會把 `/r/<令牌>` 和 `?k=` 的值遮蔽成 `REDACTED` |
+| `data/`、`backups/`、`logs/` | SQLite、本機備份（保留 7 天）、錯誤記錄；擁有者 10001，權限 700。容器內的路徑仍是 `/srv/dualplate/data`、`/srv/dualplate/backups`、`/srv/dualplate/logs`（`app.env` 的 `DB_PATH`、`BACKUP_DIR`、`LOG_DIR` 不用改） |
+| `download/` | 安卓 APK，web 容器唯讀掛載（見 `app/RELEASE.md`） |
+
+其他位置：
+
+| 檔案 | 內容 |
+|---|---|
+| `/usr/local/sbin/dualplate-deploy` | 來自 `deploy/vm/deploy.sh`，root 擁有 |
+| `/usr/local/sbin/dualplate-rollback` | 來自 `deploy/vm/rollback.sh` |
+| `/usr/local/sbin/dualplate-refresh-env` | 來自 `deploy/vm/refresh-env.sh` |
+| `/usr/local/sbin/dualplate-backup` | 來自 `deploy/vm/backup-to-gcs.sh` |
+| `/usr/local/bin/dualplate-deploy-ssh` | 部署帳號的 SSH forced command，來自 `deploy/vm/deploy-ssh.sh` |
+| `/etc/sudoers.d/dualplate-deploy` | 部署帳號只可以 `sudo` 執行 `/usr/local/sbin/dualplate-deploy` |
+| `/etc/cron.d/dualplate-backup` | 每日備份，來自 `deploy/vm/backup.cron` |
+| `/srv/infra/sites/dualplate.caddy` | 共用 Caddy 的網域設定，來源是本 repo 的 `deploy/vm/dualplate.caddy`；按下面「首次安裝」的指令手動安裝（`bootstrap.sh` 不裝）。用 `import access_log` 把請求記錄寫到共用 Caddy 的 `/data/access.log`；共用 Caddyfile 會把 `/r/<令牌>` 和 `?k=` 的值遮蔽成 `REDACTED` |
 
 - web 容器的 `deploy/web/Caddyfile` 只用內部 HTTP，按網域分管理端和客戶端，並保留以前的規則：15MB 上傳上限、`noindex`、CSP、快取標頭、`/r/` 轉發。
 - `trusted_proxies` 只信任內部網絡傳來的 `X-Forwarded-For`，所以 API 記錄到的是用戶 IP；共用 Caddy 不信任外面傳入的值，用戶不能偽造。
@@ -61,11 +75,11 @@ flowchart LR
 
 `deploy-dualplate` 帳號的限制：
 - 只能用金鑰登入
-- `authorized_keys` 的 forced command 只會執行 `sudo /srv/dualplate/deploy.sh <API> <web>`
+- `authorized_keys` 的 forced command 只會執行 `sudo /usr/local/sbin/dualplate-deploy <API> <web>`
 - 不能開 shell、不在 docker 群組
-- `deploy.sh` 只接受 `asia-east2-docker.pkg.dev/dualplate-511819/dualplate/{api,web}@sha256:…`
+- `dualplate-deploy` 只接受 `asia-east2-docker.pkg.dev/dualplate-511819/dualplate/{api,web}@sha256:…`
 
-`deploy.sh` 的流程：
+`dualplate-deploy` 的流程：
 1. 拉映像
 2. 先備份 SQLite 並上傳 GCS
 3. 更新容器
@@ -79,12 +93,12 @@ flowchart LR
 手動回滾（以管理帳號 SSH 登入伺服器）：
 
 ```bash
-ssh masterapp-prod 'sudo /srv/dualplate/rollback.sh <舊API映像@sha256> <舊web映像@sha256>'
+ssh masterapp-prod 'sudo /usr/local/sbin/dualplate-rollback <舊API映像@sha256> <舊web映像@sha256>'
 ```
 
 摘要可從 Artifact Registry 或之前的 GitHub Actions 日誌取得。回滾程式不會回滾 SQLite 結構；如需還原資料，先停止容器並由負責人核對備份。
 
-`deploy.sh` 結束碼：
+`dualplate-deploy` 結束碼：
 
 | 碼 | 意思 |
 |---|---|
@@ -103,12 +117,12 @@ ssh masterapp-prod 'sudo /srv/dualplate/rollback.sh <舊API映像@sha256> <舊we
 
 ## 備份
 
-- 每日香港 03:15（伺服器 UTC 19:15，`/etc/cron.d/dualplate-backup`），每次發布前也會執行 `backup-to-gcs.sh`：
+- 每日香港 03:15（伺服器 UTC 19:15，`/etc/cron.d/dualplate-backup`），每次發布前也會執行 `/usr/local/sbin/dualplate-backup`：
   1. 在 api 映像內執行 `npm run backup`：SQLite 線上備份，附完整性檢查
   2. 用 rclone 和 `/srv/infra/secrets/gcs-backup-sa.json` 上傳到 `gs://dualplate-511819-backups/dualplate/<年>/<月>/<日>/`
 - 2026-10-21 起每個產品的備份放在自己的 GCP 專案（見 MasterApp-infra `docs/operations.md`）。之前放在共用 `gs://masterapp-prod-backups/dualplate/` 的 4 份（2026-10-19）已原樣複製到 `gs://dualplate-511819-backups/dualplate/2026/10/19/`，共用 bucket 已刪除。
 - 備份 35 天後自動刪除（只限 `dualplate/` 和根目錄的 `app-*` 舊備份；`gcp-config-before-delete-20261019/` 封存不刪）；刪除後 7 天內可救回。這個服務帳號只能新增和讀取，不能覆寫或刪除。
-- 記錄在 `/srv/dualplate/logs/backup-cron.log`。
+- 記錄在 `/srv/apps/dualplate/logs/backup-cron.log`。
 - HostKVM 不提供磁碟快照，所以異地備份是唯一的機外副本。
 
 ## 首次安裝（重建伺服器時）
@@ -131,7 +145,8 @@ rm -P deploy_key deploy_key.pub
 **兩個網域的 DNS 指向本伺服器後**才安裝共用 Caddy 的網域設定，否則 Caddy 會不斷申請證書失敗：
 
 ```bash
-ssh masterapp-prod 'sudo install -m 644 /srv/dualplate/dualplate.caddy /srv/infra/sites/dualplate.caddy && cd /srv/infra && sudo docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile'
+scp deploy/vm/dualplate.caddy masterapp-prod:/tmp/dualplate.caddy
+ssh masterapp-prod 'sudo install -m 644 /tmp/dualplate.caddy /srv/infra/sites/dualplate.caddy && rm /tmp/dualplate.caddy && cd /srv/infra && sudo docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile'
 ```
 
 DNS 在 Squarespace 管理：`dualplate`、`dualplateadmin` 兩筆 A 記錄指向 `45.134.82.239`，不改其他紀錄。
@@ -145,7 +160,7 @@ ssh masterapp-prod
 read -r -p "管理員帳號：" admin_user
 read -r -p "顯示名稱：" admin_name
 read -r -s -p "初始密碼（至少 10 字元）：" admin_password; echo
-sudo docker compose --env-file /srv/dualplate/deploy.env -f /srv/dualplate/compose.yaml exec -T \
+sudo docker compose --env-file /srv/apps/dualplate/deploy.env -f /srv/apps/dualplate/compose.yaml exec -T \
   -e ADMIN_USERNAME="$admin_user" -e ADMIN_NAME="$admin_name" -e ADMIN_PASSWORD="$admin_password" api node src/create-admin.js
 unset admin_password
 ```
@@ -157,7 +172,7 @@ unset admin_password
 先核對備份日期及事故時段的操作記錄。以下在伺服器的 shell 內由負責人執行；`BACKUP_OBJECT` 填已核對的 GCS 物件路徑（`dualplate/<年>/<月>/<日>/app-….sqlite`）。若有現存資料庫，先保留故障檔，絕不直接覆蓋。
 
 ```bash
-ROOT=/srv/dualplate
+ROOT=/srv/apps/dualplate
 KEY=/srv/infra/secrets/gcs-backup-sa.json
 BACKUP_OBJECT='<已核對的備份物件路徑>'
 sudo docker compose --env-file "$ROOT/deploy.env" -f "$ROOT/compose.yaml" stop api
@@ -192,17 +207,17 @@ curl --fail --silent --show-error https://dualplateadmin.masterappinc.com/api/he
 
 1. 在本機修改權限 600 的暫存檔。
 2. 同步成 Secret Manager 的新版本，作為副本。
-3. 交給伺服器的 `refresh-env.sh`：它以權限 600 原子替換 `/srv/dualplate/app.env`，只重建 `api` 並檢查健康，失敗時還原舊檔。
+3. 交給伺服器的 `dualplate-refresh-env`：它以權限 600 原子替換 `/srv/apps/dualplate/app.env`，只重建 `api` 並檢查健康，失敗時還原舊檔。
 4. 刪除暫存檔。
 
 ```bash
 umask 077
 APP_ENV_FILE="$(mktemp "${TMPDIR:-/tmp}/dualplate-app-env.XXXXXX")"
-ssh masterapp-prod 'sudo cat /srv/dualplate/app.env' > "$APP_ENV_FILE"
+ssh masterapp-prod 'sudo cat /srv/apps/dualplate/app.env' > "$APP_ENV_FILE"
 ${EDITOR:-vi} "$APP_ENV_FILE"
 gcloud secrets versions add dualplate-app-env --data-file="$APP_ENV_FILE" --project=dualplate-511819
 ssh masterapp-prod 'umask 077; cat > /tmp/dualplate-app.env.new' < "$APP_ENV_FILE"
-ssh masterapp-prod 'sudo /srv/dualplate/refresh-env.sh /tmp/dualplate-app.env.new'
+ssh masterapp-prod 'sudo /usr/local/sbin/dualplate-refresh-env /tmp/dualplate-app.env.new'
 rm -P "$APP_ENV_FILE"
 unset APP_ENV_FILE
 curl --fail --silent --show-error https://dualplate.masterappinc.com/api/health

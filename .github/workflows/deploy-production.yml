@@ -63,7 +63,7 @@ jobs:
         run: |
           remote_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
           test "$remote_sha" = "$GITHUB_SHA" || { echo 'Stale commit; stopping.' >&2; exit 1; }
-      # 2026-10-19 起正式環境在 HostKVM 共用伺服器；deploy-dualplate 帳號登入後只能執行 /srv/dualplate/deploy.sh
+      # 2026-10-19 起正式環境在 HostKVM 共用伺服器；deploy-dualplate 帳號登入後只能執行 /usr/local/sbin/dualplate-deploy
       - name: Release over SSH
         env:
           API_IMAGE: ${{ steps.images.outputs.api }}

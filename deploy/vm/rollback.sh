@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
+# 手動回滾到舊映像摘要（裝在 /usr/local/sbin/dualplate-rollback，root 執行）：dualplate-rollback <API 映像@sha256> <web 映像@sha256>
 set -euo pipefail
-ROOT=/srv/dualplate
+ROOT=/srv/apps/dualplate
 api="${1:?Previous API digest required}"
 web="${2:?Previous web digest required}"
 [[ "$api" =~ @sha256:[0-9a-f]{64}$ && "$web" =~ @sha256:[0-9a-f]{64}$ ]] || { printf 'Images must use sha256 digests.\n' >&2; exit 2; }

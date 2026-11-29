@@ -44,7 +44,7 @@ APK 在網站下載（`/download/`），不經 Google Play，由 App 自己檢�
 
 1. 定好新的 `versionCode`（**比網站 `version.json` 現在的大**；現在是 3，下一版用 4 以上）和版本名稱。
 2. `app/tool/build_apk.sh` 打包並核對簽名指紋，版本取自 `app/pubspec.yaml` 的 `version`（例：`1.1.1+3`）。只發 APK、不想觸發 TestFlight 時，打包前臨時改 `pubspec.yaml`，打完改回，不要提交。
-3. 上傳到主機 `/srv/dualplate/download/dualplate.apk`：先傳到臨時位置、核對 SHA-256，再換上，免得有人下載到一半的檔案。網站的 `/download/dualplate.apk` 直接讀這個檔（`deploy/web/Caddyfile`、`deploy/compose.yaml`），APK 不入 git。
+3. 上傳到主機 `/srv/apps/dualplate/download/dualplate.apk`：先傳到臨時位置、核對 SHA-256，再換上，免得有人下載到一半的檔案。網站的 `/download/dualplate.apk` 直接讀這個檔（`deploy/web/Caddyfile`、`deploy/compose.yaml`），APK 不入 git。
 4. APK 換好之後，才改 `deploy/web/download/version.json` 的 `versionCode`、`versionName`、`notes`（沒有特別交代就寫「Bug Fixed」）並推送部署。次序不能倒過來：先改 `version.json` 的話，App 會下載到舊 APK，核對不過。
 5. `version.json` 的 `versionCode` 必須和 APK 裏的一樣：寫得比 APK 高，用戶更新完還會一直被提示。
 6. 舊版已不能用時，把 `minVersionCode` 改成新的 `versionCode`，舊版會被要求必須更新。
