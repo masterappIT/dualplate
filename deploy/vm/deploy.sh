@@ -41,6 +41,29 @@ check_health() {
   done
   return 1
 }
+# 新版健康後把上一版摘要存到 deploy.env.prev（摘要沒變就不動），手動回滾時可在這裏找上一版
+save_prev() {
+  [[ -n "$old_api" && -n "$old_web" ]] || return 0
+  [[ "$old_api" == "$new_api" && "$old_web" == "$new_web" ]] && return 0
+  printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' "$old_api" "$old_web" > deploy.env.prev.next
+  chmod 600 deploy.env.prev.next
+  mv deploy.env.prev.next deploy.env.prev
+}
+# 伺服器不會自動清理映像，每次部署多留約 500MB。只留 deploy.env 和 deploy.env.prev 的版本；
+# 更舊的回滾時 dualplate-rollback 會從 Artifact Registry 重新拉。只動本產品的映像，這台伺服器還有其他產品
+prune_images() {
+  local keep repo digest removed=0
+  keep="$(cat deploy.env deploy.env.prev 2>/dev/null | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
+  [[ -n "$keep" ]] || return 0
+  for repo in "$REGISTRY/api" "$REGISTRY/web"; do
+    while read -r digest; do
+      [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || continue
+      grep -qxF "$digest" <<<"$keep" && continue
+      docker image rm "$repo@$digest" >/dev/null 2>&1 && removed=$((removed + 1))
+    done < <(docker image ls --digests --format '{{.Digest}}' "$repo")
+  done
+  printf 'Removed %d old images.\n' "$removed"
+}
 printf 'Pulling release images.\n'
 docker pull "$new_api" >/dev/null || { printf 'API image pull failed.\n' >&2; exit 9; }
 docker pull "$new_web" >/dev/null || { printf 'Web image pull failed.\n' >&2; exit 9; }
@@ -57,6 +80,8 @@ if ! docker compose --env-file deploy.env -f compose.yaml up -d --remove-orphans
 else
   if check_health; then
     printf 'Release healthy.\n'
+    save_prev || printf 'Saving deploy.env.prev failed; release is not affected.\n' >&2
+    prune_images || printf 'Image cleanup failed; release is not affected.\n' >&2
     exit 0
   fi
   printf 'Health check failed after 60 seconds.\n' >&2

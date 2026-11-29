@@ -43,6 +43,7 @@ flowchart LR
 |---|---|
 | `compose.yaml` | 來自 `deploy/compose.yaml`：`dualplate-api` 只接本產品的內部網絡；`dualplate-web` 另接共用 Caddy 的 `edge` 網絡。記憶體上限 api 768MB、web 64MB |
 | `deploy.env` | 現行映像摘要和兩個網域，由 `dualplate-deploy` 寫入 |
+| `deploy.env.prev` | 上一版映像摘要，新版健康後由 `dualplate-deploy` 寫入（摘要沒變就不動）；2026-11-30 起才有，之前的部署沒有 |
 | `app.env` | API 環境設定，權限 600，只在伺服器上；副本在 Secret Manager `dualplate-app-env` |
 | `data/`、`backups/`、`logs/` | SQLite、本機備份（保留 7 天）、錯誤記錄；擁有者 10001，權限 700。容器內的路徑仍是 `/srv/dualplate/data`、`/srv/dualplate/backups`、`/srv/dualplate/logs`（`app.env` 的 `DB_PATH`、`BACKUP_DIR`、`LOG_DIR` 不用改） |
 | `download/` | 安卓 APK，web 容器唯讀掛載（見 `app/RELEASE.md`） |
@@ -85,6 +86,7 @@ flowchart LR
 3. 更新容器
 4. 健康檢查兩次：先在 api 容器內檢查，再經 web 容器帶網域檢查 `/api/health`
 5. 60 秒內不健康就切回舊摘要
+6. 新版健康後，把上一版摘要寫到 `deploy.env.prev`，並刪除本產品（`…/dualplate/api`、`…/dualplate/web`）其他舊映像，只留 `deploy.env` 和 `deploy.env.prev` 用到的版本。清理失敗不影響發布結果。
 
 首次沒有資料庫時跳過發布前備份，API 首次啟動時會建立空資料庫。
 
@@ -96,7 +98,7 @@ flowchart LR
 ssh masterapp-prod 'sudo /usr/local/sbin/dualplate-rollback <舊API映像@sha256> <舊web映像@sha256>'
 ```
 
-摘要可從 Artifact Registry 或之前的 GitHub Actions 日誌取得。回滾程式不會回滾 SQLite 結構；如需還原資料，先停止容器並由負責人核對備份。
+上一版摘要在伺服器的 `/srv/apps/dualplate/deploy.env.prev`；更早的版本從 Artifact Registry 或之前的 GitHub Actions 日誌取得，`dualplate-rollback` 會從 Artifact Registry 重新拉，伺服器上沒有也可以回滾。回滾程式不會回滾 SQLite 結構；如需還原資料，先停止容器並由負責人核對備份。
 
 `dualplate-deploy` 結束碼：
 
@@ -114,6 +116,17 @@ ssh masterapp-prod 'sudo /usr/local/sbin/dualplate-rollback <舊API映像@sha256
 | `9` | 無法拉取映像 |
 
 腳本會明確記錄 `Rollback healthy` 或 `Rollback unhealthy`。
+
+### 伺服器上的舊映像
+
+部署腳本在 2026-11-30 之前不會清理舊映像，每次部署多留約 500MB。
+
+2026-11-29 約 22:45 UTC，MasterApp-infra 經用戶批准清理伺服器，刪除了 52 個舊映像（`api`、`web` 各 26 個），騰出約 3.2GB。保留了：
+
+- 現行：api `a84f9edef2df`、web `f5c5caa54ec7`
+- 上一版：api `b1fff72fd288`、web `5d039205c4c3`（11-24 建立；當時伺服器沒有 `deploy.env.prev`，按建立時間推斷）
+
+清理後兩個網域 `/api/health` 正常、容器健康。之後由 `dualplate-deploy` 第 6 步自動清理（見上面流程）；新腳本要重新安裝到伺服器才生效。
 
 ## 備份
 
