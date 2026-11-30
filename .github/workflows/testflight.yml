@@ -27,15 +27,16 @@ jobs:
           ref: ${{ env.SHA }}
           fetch-depth: 0
       # 和上一個成功上傳的版本比（每次上傳後打 testflight/<編號> 標籤），一次推送多個提交也不會漏
+      # 只改說明檔（app/ 底下任何 .md）不打包：App 沒變，版本號已審批時上傳還會被 Apple 拒收
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
         run: |
           last="$(git tag --list 'testflight/*' --sort=-version:refname | head -n1)"
-          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app; then
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/*.md'; then
             echo build=true >> "$GITHUB_OUTPUT"
           else
-            echo "$last 之後 app/ 沒有改動，不打包"
+            echo "$last 之後 app/ 除說明檔外沒有改動，不打包"
             echo build=false >> "$GITHUB_OUTPUT"
           fi
   upload:
