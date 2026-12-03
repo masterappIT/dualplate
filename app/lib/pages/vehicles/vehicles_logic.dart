@@ -69,3 +69,22 @@ String usageStatusText(Object? plate) {
 }
 
 String cardNumberText(Object? plate) => truthy(at(plate, 'card_number')) ? jsString(at(plate, 'card_number')) : (isSelfManaged() ? '未填寫' : '待核對');
+
+const _healthRank = {'overdue': 0, 'due': 1, 'ok': 2, 'pending': 3};
+
+// 批文卡排序：已逾期 → 快到期 → 正常 → 待整理；同級以使用中優先，再按批文卡號排序
+List<dynamic> orderedPlates(List<dynamic> plates, List<dynamic> summaries) {
+  final byId = <String, Object?>{for (final s in summaries) jsString(at(s, 'id')): s};
+  final copy = [...plates];
+  copy.sort((a, b) {
+    final sa = byId[jsString(at(a, 'id'))], sb = byId[jsString(at(b, 'id'))];
+    final ha = _healthRank[at(sa, 'health')] ?? 4, hb = _healthRank[at(sb, 'health')] ?? 4;
+    if (ha != hb) return ha.compareTo(hb);
+    final ia = sa != null && idle(sa) ? 1 : 0, ib = sb != null && idle(sb) ? 1 : 0;
+    if (ia != ib) return ia.compareTo(ib);
+    final ka = truthy(at(a, 'card_number')) ? jsString(at(a, 'card_number')) : jsString(at(a, 'mainland_plate'));
+    final kb = truthy(at(b, 'card_number')) ? jsString(at(b, 'card_number')) : jsString(at(b, 'mainland_plate'));
+    return ka.compareTo(kb);
+  });
+  return copy;
+}

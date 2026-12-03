@@ -110,6 +110,7 @@ void main() {
     test('自管：待內部受理', () { selfMode(); expect(clientStage('待內部受理'), '等待我們受理'); });
     test('開頭的「客戶」改成「等你」', () { custody(); expect(clientStage('客戶提供文件'), '等你提供文件'); });
     test('中間的「客戶」不改', () { custody(); expect(clientStage('核對客戶資料'), '核對客戶資料'); });
+    test('交付改成已完成交付', () { custody(); expect(clientStage('交付'), '已完成交付'); });
     test('其他步驟照用', () { selfMode(); expect(clientStage('顧問核對'), '顧問核對'); });
     test('數字照寫', () { custody(); expect(clientStage(12), '12'); });
   });

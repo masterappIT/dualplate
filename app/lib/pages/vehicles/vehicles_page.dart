@@ -2,6 +2,7 @@
 // 批文卡疊（預設）和列表兩種看法，偏好記在本機（plateView）；點卡打開單張預覽（可翻面），返回鍵先關預覽。
 // 每次顯示（onShow）都重新載入；首頁按狀態數字過來時帶篩選（VehiclesFilter）。計算在 vehicles_logic.dart。
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -133,12 +134,25 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
     try {
       final r = await Future.wait([api('/plate-assets'), api('/my/overview')], eagerError: true);
       final p = listOf(r[0]).toList();
+      final nextDetails = <String, J>{...details};
+      final missing = <Object?>[];
+      for (final item in p) {
+        final id = jsString(at(item, 'id'));
+        if (at(item, 'cardData') is Map) {
+          nextDetails[id] = Map<String, dynamic>.from(item as Map);
+        } else {
+          missing.add(item);
+        }
+      }
       _set(() {
         plates = p;
         summaries = listOf(at(r[1], 'plates')).toList();
+        details = nextDetails;
       });
-      final list = await Future.wait(p.map((item) => api('/plate-assets/${jsString(at(item, 'id'))}')), eagerError: true);
-      _set(() => details = {for (final item in list) jsString(at(item, 'id')): Map<String, dynamic>.from(item as Map)});
+      if (missing.isNotEmpty) {
+        final list = await Future.wait(missing.map((item) => api('/plate-assets/${jsString(at(item, 'id'))}')), eagerError: true);
+        _set(() => details = {...details, for (final item in list) jsString(at(item, 'id')): Map<String, dynamic>.from(item as Map)});
+      }
     } catch (e) {
       if (mounted) showToast(context, e is ApiError ? e.message : '$e');
     } finally {
@@ -229,28 +243,51 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
     );
   }
 
-  // 批文卡疊：每張往下錯開 230rpx，後面的蓋在前面上；只露出上半部，點一張打開預覽
+  // Apple Wallet 立體批文卡疊：越靠後方的卡略微縮窄與後傾，每張卡向上投射陰影，形成實體卡疊景深
   Widget _deck(double unit) {
+    final ordered = orderedPlates(plates, summaries);
     final reveal = VehiclesStyle.cardRevealRpx * unit;
-    final height = (VehiclesStyle.deckMinRpx + (plates.length - 1).clamp(0, 1 << 30) * VehiclesStyle.cardRevealRpx) * unit;
+    final height = (VehiclesStyle.deckMinRpx + (ordered.length - 1).clamp(0, 1 << 30) * VehiclesStyle.cardRevealRpx) * unit;
+    final radius = VehiclesStyle.deckRadiusRpx * unit;
     const face = ApprovalFace(radiusRpx: VehiclesStyle.deckRadiusRpx, shadowYRpx: VehiclesStyle.deckShadowYRpx, shadowBlurRpx: VehiclesStyle.deckShadowBlurRpx, shadow: VehiclesStyle.deckShadow);
     return SizedBox(
       height: height,
       child: Stack(clipBehavior: Clip.none, children: [
-        for (final (i, p) in plates.indexed)
+        for (final (i, p) in ordered.indexed)
           Positioned(
             left: 0,
             right: 0,
             top: i * reveal,
-            child: ApprovalCard(
-              key: ValueKey('deck-${at(p, 'id')}'),
-              data: cardData(at(p, 'id')),
-              flipOnTap: false,
-              tapLabel: '單獨查看此批文卡',
-              showControls: false,
-              face: face,
-              onCardTap: () => selectPlate(p),
-            ),
+            child: () {
+              final depth = (ordered.length - 1 - i).clamp(0, VehiclesStyle.deckMaxDepth);
+              final scale = 1.0 - depth * VehiclesStyle.deckScaleStep;
+              final tiltRad = -depth * VehiclesStyle.deckTiltDeg * math.pi / 180.0;
+              final matrix = Matrix4.identity()
+                ..setEntry(3, 2, 0.0009)
+                ..rotateX(tiltRad)
+                ..multiply(Matrix4.diagonal3Values(scale, scale, 1.0));
+              return Transform(
+                alignment: Alignment.topCenter,
+                transform: matrix,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    boxShadow: [
+                      BoxShadow(color: VehiclesStyle.deckTopShadow, offset: Offset(0, -10 * unit), blurRadius: 22 * unit),
+                    ],
+                  ),
+                  child: ApprovalCard(
+                    key: ValueKey('deck-${at(p, 'id')}'),
+                    data: cardData(at(p, 'id')),
+                    flipOnTap: false,
+                    tapLabel: '單獨查看此批文卡',
+                    showControls: false,
+                    face: face,
+                    onCardTap: () => selectPlate(p),
+                  ),
+                ),
+              );
+            }(),
           ),
       ]),
     );

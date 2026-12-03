@@ -732,7 +732,8 @@ void main() {
       await tapText(tester, '牌照資料');
       expect(find.text('澳門號牌'), findsOneWidget);
       expect(find.byType(MacauPlate), findsOneWidget);
-      expect(find.bySemanticsLabel('澳門車牌 MA-12-34'), findsOneWidget);
+      // 頁首 PlateChip 與牌照資料 MacauPlate 均統一格式化成 MA-12-34
+      expect(find.bySemanticsLabel('澳門車牌 MA-12-34'), findsNWidgets(2));
       await finish(tester);
     });
 

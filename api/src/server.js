@@ -405,7 +405,7 @@ export const server = http.createServer(async (req, res) => {
         const items = customerId ? (canAccessCustomer(user, customerId) ? query('SELECT * FROM plate_assets WHERE customer_id=? ORDER BY created_at DESC', customerId) : []) : query('SELECT p.* FROM plate_assets p JOIN customers c ON c.id=p.customer_id WHERE c.tenant_id=? ORDER BY p.created_at DESC', user.tenant_id)
         return json(res, 200, items.map(item => plateSummary(item, user.tenant_id)))
       }
-      return json(res, 200, query(`SELECT * FROM plate_assets WHERE customer_id=? AND ${condition} ORDER BY created_at DESC`, user.customer_id))
+      return json(res, 200, query(`SELECT * FROM plate_assets WHERE customer_id=? AND ${condition} ORDER BY created_at DESC`, user.customer_id).map(item => ({ ...item, cardData: cardData(item.card_data) })))
     }
     if (path === '/api/plate-assets' && req.method === 'POST') {
       // 客戶可為自己建檔（待核對）；員工不建檔

@@ -269,19 +269,30 @@ class IndexPageState extends State<IndexPage> with PageShow {
         ),
       );
 
-  // .list-card.row（緊急時加 .warn-card）：左邊標題和說明，右邊到期徽章或 ›
+  // .list-card.row（緊急時加 .warn-card）：左邊標題和說明（到期事項將所屬與操作提示分行），右邊到期徽章＋› 或 ›
   Widget _todoCard(TodoItem item) => DetailListCard(
         warn: item.urgent,
         onTap: () => openTodo(item),
         child: Row(children: [
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [ListTitle(item.title), ListSub(item.subtitle)]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListTitle(item.title),
+              if (item.actionHint.isNotEmpty) ...[
+                if (item.owner.isNotEmpty) ListSub(item.owner),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(item.actionHint, style: ts(Fs.meta, weight: w700, height: 1.4, color: C.jade)),
+                ),
+              ] else
+                ListSub(item.subtitle),
+            ]),
           ),
           const SizedBox(width: 12),
-          if (item.deadline != null)
-            DueDate(date: at(item.deadline, 'dueOn') is String ? at(item.deadline, 'dueOn') as String : '', days: _int(at(item.deadline, 'daysLeft')), level: at(item.deadline, 'level') is String ? at(item.deadline, 'level') as String : '')
-          else
-            const Chev(),
+          if (item.deadline != null) ...[
+            DueDate(date: at(item.deadline, 'dueOn') is String ? at(item.deadline, 'dueOn') as String : '', days: _int(at(item.deadline, 'daysLeft')), level: at(item.deadline, 'level') is String ? at(item.deadline, 'level') as String : ''),
+            const SizedBox(width: 6),
+          ],
+          const Chev(),
         ]),
       );
 

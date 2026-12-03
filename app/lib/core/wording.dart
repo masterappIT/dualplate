@@ -60,6 +60,7 @@ String requestTone(Object? status) => const {'需要你提供資料': 'amber', '
 String clientStage(Object? stage) {
   final text = truthy(stage) ? jsString(stage) : '';
   if (text.isEmpty || text == '待內部受理') return isSelfManaged() ? '等待我們受理' : '等待顧問受理';
+  if (text == '交付') return '已完成交付';
   return text.replaceFirst(RegExp(r'^客戶'), '等你');
 }
 

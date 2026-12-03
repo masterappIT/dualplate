@@ -22,7 +22,11 @@ Future<void> pressBack(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Color tabTextColor(WidgetTester tester, String label) => tester.widget<Text>(find.text(label)).style!.color!;
+Color tabTextColor(WidgetTester tester, String label) {
+  final finder = find.text(label);
+  final text = tester.widget<Text>(finder);
+  return text.style?.color ?? DefaultTextStyle.of(tester.element(finder)).style.color!;
+}
 
 void main() {
   testWidgets('樣板頁的入口打開外殼首頁', (tester) async {
@@ -35,7 +39,7 @@ void main() {
     }
   });
 
-  testWidgets('分頁列高 50、白底，首頁選中為翠綠、其他為灰綠', (tester) async {
+  testWidgets('分頁列高 62、懸浮毛玻璃膠囊，首頁選中為翠綠、其他為灰綠', (tester) async {
     await openTabs(tester);
     expect(tester.getSize(find.byKey(const ValueKey('tab-bar'))).height, Shell.tabHeight);
     expect(tabTextColor(tester, '首頁'), C.tabSelected);
@@ -45,18 +49,20 @@ void main() {
     expect(tester.getSize(find.descendant(of: find.byKey(const ValueKey('tab-0')), matching: find.byType(Image))), const Size(24, 24));
   });
 
-  testWidgets('分頁圖示頂距分頁列頂 6.5，文字行緊接圖示下方', (tester) async {
+  testWidgets('分頁圖示與文字在懸浮膠囊內垂直居中排列', (tester) async {
     await openTabs(tester);
-    final top = tester.getTopLeft(find.byKey(const ValueKey('tab-bar'))).dy;
-    final icon = find.descendant(of: find.byKey(const ValueKey('tab-0')), matching: find.byType(Image));
-    expect(tester.getTopLeft(icon).dy - top, closeTo(6.5, 0.01));
-    expect(tester.getTopLeft(find.text('首頁')).dy - tester.getBottomLeft(icon).dy, closeTo(1 / 3, 0.01));
+    final bar = tester.getRect(find.byKey(const ValueKey('tab-bar')));
+    final icon = tester.getRect(find.descendant(of: find.byKey(const ValueKey('tab-1')), matching: find.byType(Image)));
+    final label = tester.getRect(find.text('牌照'));
+    expect(icon.top, greaterThan(bar.top));
+    expect(label.top - icon.bottom, closeTo(Shell.tabSpacing, 0.5));
+    expect(label.bottom, lessThan(bar.bottom));
   });
 
   testWidgets('按「牌照」切到我的牌照，標題和選中顏色跟着變', (tester) async {
     await openTabs(tester);
     await tester.tap(find.text('牌照'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('我的牌照'), findsOneWidget);
     expect(tabTextColor(tester, '牌照'), C.tabSelected);
     expect(tabTextColor(tester, '首頁'), C.tabText);
@@ -67,15 +73,17 @@ void main() {
     const titles = {'牌照': '我的牌照', '公司': '我的公司', '我的': '我的', '首頁': '車牌管家'};
     for (final MapEntry(key: tab, value: title) in titles.entries) {
       await tester.tap(find.byKey(ValueKey('tab-${['首頁', '牌照', '公司', '我的'].indexOf(tab)}')));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text(title), findsWidgets);
     }
   });
 
-  testWidgets('切換分頁沒有動畫，一幀內完成', (tester) async {
+  testWidgets('切換分頁帶平滑動效並正常落定', (tester) async {
     await openTabs(tester);
     await tester.tap(find.text('公司'));
     await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
     expect(tester.hasRunningAnimations, isFalse);
     expect(find.text('我的公司'), findsOneWidget);
   });

@@ -78,6 +78,7 @@ export const requestTone = status => ({ 需要你提供資料: 'amber', 辦理�
 export function clientStage(stage) {
   const text = String(stage || '')
   if (!text || text === '待內部受理') return isSelfManaged() ? '等待我們受理' : '等待顧問受理'
+  if (text === '交付') return '已完成交付'
   return text.replace(/^客戶/, '等你')
 }
 // 到期項目的補充說明：把規則用語改成白話

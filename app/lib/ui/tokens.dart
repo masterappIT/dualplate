@@ -221,14 +221,20 @@ abstract final class Shell {
   static const navText = Color(0xFF000000); // navigationBarTextStyle black
   static const backIconSize = 27.0;
   static const backInset = 7.0; // 現有 App 截圖：箭頭墨跡左距 16pt（字形本身左空 9pt）
-  static const tabHeight = 50.0;
+  static const tabHeight = 62.0; // 懸浮毛玻璃膠囊高度（iOS 26 Liquid Glass 風格）
+  static const tabRadius = 31.0;
+  static const tabOuterHorizontal = 16.0;
+  static const tabOuterBottomMin = 12.0;
+  static const tabInnerPad = 5.0;
+  static const tabActiveRadius = 26.0;
   static const tabIcon = 24.0;
-  // 網頁版 uni-app 預設圖示置中、spacing 3px；原生分頁列不同。量 iPhone 16 Pro Max 現有 App 截圖（3 倍）：
-  // 圖示頂距分頁列頂 6.5pt，圖示底到文字行（行高 14）頂 1/3pt，照現有 App
-  static const tabIconTop = 6.5;
-  static const tabSpacing = 1 / 3;
-  static const tabFontSize = 10.0;
-  static const tabBorder = Color(0x66FFFFFF);
+  static const tabSpacing = 2.0;
+  static const tabFontSize = 11.0;
+  static const tabBorder = Color(0xCCFFFFFF);
+  static const tabGlassFill = Color(0xEBFFFFFF);
+  static const tabActiveBg = Color(0x180F5C4A);
+  static const tabShadow = Color(0x1F0B251D);
+  static const tabShadowClose = Color(0x0F0B251D);
   // iOS：量現有 App 錄影，推入和返回都是 300ms easeInOut（誤差約 1pt）；上一頁左移 25%、蓋上 20% 黑色（亮度到 0.8）；新頁邊緣沒有陰影
   static const pageDuration = Duration(milliseconds: 300);
   static const pageCurve = Cubic(0.42, 0.0, 0.58, 1.0);
@@ -498,14 +504,18 @@ abstract final class HomeStyle {
 
 // 牌照頁的批文卡疊和單張預覽（vehicles.vue）
 abstract final class VehiclesStyle {
-  static const cardRevealRpx = 230.0; // 每張卡露出 230rpx
-  static const deckMinRpx = 490.0; // .card-deck min-height：490rpx + (張數 - 1) × 230rpx
-  static const deckTopRpx = 12.0; // .card-deck margin:12rpx 0 9rpx
-  static const deckBottomRpx = 9.0;
-  static const deckRadiusRpx = 12.0; // .deck-card :deep(.approval-face) 圓角 12rpx、陰影 0 4rpx 12rpx #1b4c3828
-  static const deckShadowYRpx = 4.0;
-  static const deckShadowBlurRpx = 12.0;
-  static const deckShadow = Color(0x281B4C38);
+  static const cardRevealRpx = 220.0; // Apple Wallet 立體層疊：每張卡露出 220rpx（完整露出編號與商號，不被切半）
+  static const deckMinRpx = 490.0; // .card-deck min-height：490rpx + (張數 - 1) × 220rpx
+  static const deckTopRpx = 16.0; // .card-deck margin:16rpx 0 24rpx
+  static const deckBottomRpx = 24.0;
+  static const deckRadiusRpx = 20.0; // Apple Wallet 圓角 20rpx
+  static const deckShadowYRpx = 16.0;
+  static const deckShadowBlurRpx = 30.0;
+  static const deckShadow = Color(0x2E0B251D); // rgba(11,37,29,.18)
+  static const deckTopShadow = Color(0x290B251D); // 向上投射陰影 rgba(11,37,29,.16)
+  static const deckMaxDepth = 6;
+  static const deckScaleStep = 0.012;
+  static const deckTiltDeg = 1.4;
   static const overlay = Color(0xB8071812); // .wallet-overlay rgba(7,24,18,.72)
   static const overlayIn = Duration(milliseconds: 250); // overlay-in .25s ease
   static const focusIn = Duration(milliseconds: 350); // focus-in .35s cubic-bezier(.22,.67,.22,1)

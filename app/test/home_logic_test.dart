@@ -87,6 +87,11 @@ void main() {
       expect(list.single.subtitle, '李氏公司 · 請你自行辦理');
     });
 
+    test('到期事項分開所屬與操作提示，方便畫面分行顯示', () {
+      final list = todoList({'todos': [], 'deadlines': [dl('due', code: 'crossing_90', ownerLabel: '粵ZI156港 · ST1296')]}, []);
+      expect([list.single.owner, list.single.actionHint], ['粵ZI156港 · ST1296', '過關後按「今天已過關」']);
+    });
+
     test('沒有所屬時說明只寫動作', () {
       final list = todoList({'todos': [], 'deadlines': [dl('due', ownerLabel: '')]}, []);
       expect(list.single.subtitle, '請你自行辦理');
@@ -153,6 +158,24 @@ void main() {
 
     test('用途：暫停使用算空置', () {
       expect(usageText({'usageStatus': '暫停使用'}), '空置');
+    });
+
+    test('批文卡排序：已逾期優先，再快到期、正常、待整理；同級使用中優先於空置', () {
+      final plates = [
+        {'id': 'p_ok_idle', 'card_number': 'GD001'},
+        {'id': 'p_ok_use', 'card_number': 'GD002'},
+        {'id': 'p_due', 'card_number': 'GD003'},
+        {'id': 'p_over', 'card_number': 'GD004'},
+        {'id': 'p_pend', 'card_number': 'GD000'},
+      ];
+      final summaries = [
+        {'id': 'p_ok_idle', 'health': 'ok', 'usageStatus': '暫停使用'},
+        {'id': 'p_ok_use', 'health': 'ok', 'usageStatus': '自用'},
+        {'id': 'p_due', 'health': 'due', 'usageStatus': '自用'},
+        {'id': 'p_over', 'health': 'overdue', 'usageStatus': '自用'},
+        {'id': 'p_pend', 'health': 'pending', 'usageStatus': '自用'},
+      ];
+      expect(orderedPlates(plates, summaries).map((p) => p['id']).toList(), ['p_over', 'p_due', 'p_ok_use', 'p_ok_idle', 'p_pend']);
     });
 
     test('用途：自用', () {

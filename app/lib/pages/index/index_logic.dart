@@ -21,8 +21,18 @@ const actionNotices = {'attachment', 'self_handled_returned'};
 bool clientAction(Object? item) => ['due', 'overdue'].contains(at(item, 'level')) && (at(item, 'handledBy') == 'you' || at(item, 'code') == 'crossing_90');
 
 class TodoItem {
-  const TodoItem({required this.key, required this.title, required this.subtitle, this.requestId, this.deadline, this.notice, this.urgent = false});
-  final String key, title, subtitle;
+  const TodoItem({
+    required this.key,
+    required this.title,
+    required this.subtitle,
+    this.owner = '',
+    this.actionHint = '',
+    this.requestId,
+    this.deadline,
+    this.notice,
+    this.urgent = false,
+  });
+  final String key, title, subtitle, owner, actionHint;
   final Object? requestId;
   final Map? deadline, notice;
   final bool urgent;
@@ -35,16 +45,23 @@ List<TodoItem> todoList(J data, List<dynamic> notices) => [
       for (final (i, t) in listOf(data['todos']).indexed)
         TodoItem(key: 't$i', title: _s(at(t, 'title')), subtitle: _s(at(t, 'subtitle')), requestId: at(t, 'requestId'), urgent: true),
       for (final d in listOf(data['deadlines']).where(clientAction))
-        TodoItem(
-          key: 'd${_s(at(d, 'code'))}${_s(at(d, 'ownerId'))}${truthy(at(d, 'period')) ? jsString(at(d, 'period')) : ''}',
-          title: _s(at(d, 'name')),
-          subtitle: [
-            at(d, 'ownerLabel'),
-            at(d, 'code') == 'crossing_90' ? '過關後按「今天已過關」' : truthy(at(d, 'markable')) ? '辦好後按「已辦好」' : '請你自行辦理',
-          ].where(truthy).map(jsString).join(' · '),
-          deadline: d as Map,
-          urgent: at(d, 'level') == 'overdue',
-        ),
+        () {
+          final owner = truthy(at(d, 'ownerLabel')) ? jsString(at(d, 'ownerLabel')) : '';
+          final hint = at(d, 'code') == 'crossing_90'
+              ? '過關後按「今天已過關」'
+              : truthy(at(d, 'markable'))
+                  ? '辦好後按「已辦好」'
+                  : '請你自行辦理';
+          return TodoItem(
+            key: 'd${_s(at(d, 'code'))}${_s(at(d, 'ownerId'))}${truthy(at(d, 'period')) ? jsString(at(d, 'period')) : ''}',
+            title: _s(at(d, 'name')),
+            owner: owner,
+            actionHint: hint,
+            subtitle: [owner, hint].where((s) => s.isNotEmpty).join(' · '),
+            deadline: d as Map,
+            urgent: at(d, 'level') == 'overdue',
+          );
+        }(),
       for (final n in notices.where((n) => !truthy(at(n, 'read')) && actionNotices.contains(at(n, 'kind'))))
         TodoItem(key: 'n${_s(at(n, 'id'))}', title: _s(at(n, 'title')), subtitle: _s(at(n, 'body')), notice: n as Map, urgent: true),
     ];

@@ -14,6 +14,7 @@
       <view v-for="item in requests" :key="item.id" class="line" @click="openRequest(item.id)">
         <view class="grow"><view class="row"><text class="line-title grow">{{ item.title }}</text><text class="pill" :class="requestTone(item.status)">{{ item.status }}</text></view>
           <view class="req-meta"><PlateChip v-if="plateOf(item)" :plate="plateOf(item)" region="內地" size="sm" /><text class="line-sub">{{ clientStage(item.stage) }}</text></view></view>
+        <text class="chev">›</text>
       </view>
     </view>
     <view v-if="loaded && !requests.length && !selfManaged" class="card empty">還沒有辦理記錄</view>
@@ -30,8 +31,8 @@
     <view class="card menu">
       <view class="menu-row" @click="guide=true"><text class="menu-name">使用導覽</text><text class="chev">›</text></view>
       <view class="menu-row" @click="goTerms"><text class="menu-name">服務條款及私隱聲明</text><text class="chev">›</text></view>
-      <view class="menu-row" @click="logout"><text class="menu-name">退出登入</text><text class="chev">›</text></view>
     </view>
+    <view class="card logout-btn" @click="logout"><text class="logout-text">退出登入</text></view>
     <WelcomeGuide v-if="guide" force @closed="guide=false" />
     <wd-message-box />
   </view>
@@ -75,8 +76,11 @@ onShow(load)
 .menu-row{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--rule)}.menu-row:last-child{border-bottom:0}
 .menu-name{flex:1;font-size:var(--fs-h);font-weight:700;color:var(--ink)}
 .list{padding:4px 16px}
-.line{padding:12px 0;border-bottom:1px solid var(--rule)}.line:last-child{border-bottom:0}
+.line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--rule)}.line:last-child{border-bottom:0}
 .line-title{display:block;font-size:var(--fs-h);font-weight:700;line-height:1.4;color:var(--ink)}
 .line-sub{display:block;font-size:var(--fs-body);line-height:1.5;color:var(--ink-2)}
 .req-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px}
+.logout-btn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 16px;margin-top:12px}
+.logout-btn:active{background:var(--overdue-bg)}
+.logout-text{font-size:var(--fs-h);font-weight:700;color:var(--overdue)}
 </style>

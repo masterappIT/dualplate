@@ -25,4 +25,6 @@ cd api && npm run dev-accounts
 | 管理端 | `http://localhost:5174` | `POST /api/admin/login`（`username`） | `admin` | `AdminDemo123!` |
 | 客戶端（H5／App） | `http://localhost:5173` | `POST /api/login`（`email`） | `customer@demo.local` | `CustomerDemo123!` |
 
+- **iOS 模擬器規範**：本機檢查 Flutter iOS App 一律使用最新 iOS 版本的 **iPhone 17 Pro Max** 模擬器（不使用舊機型或舊 iOS 版本），並以 `--dart-define=API_BASE=http://localhost:4100` 連接本機 API。
+
 官方資料核對日期：2026-10-15。正式使用前應再次核對主管部門頁面及表格。

@@ -73,6 +73,15 @@ npm run dev-accounts
 | 管理端 | `http://localhost:5174` | `POST /api/admin/login`（`username`） | `admin` | `AdminDemo123!` |
 | 客戶端（H5／App） | `http://localhost:5173` | `POST /api/login`（`email`） | `customer@demo.local` | `CustomerDemo123!` |
 
+### iOS 模擬器啟動規範
+
+本機預覽與驗收 Flutter iOS App 時，**一律使用最新 iOS 版本的 iPhone 17 Pro Max 模擬器**（不要使用 iPhone 16 等舊機型或舊 iOS runtime）：
+
+```bash
+cd /Users/vincentw/development/dualplate/app
+flutter run -d <最新 iOS 版本的 iPhone 17 Pro Max UDID> --dart-define=API_BASE=http://localhost:4100
+```
+
 正式環境不要啟用演示種子。設好 `DB_PATH`、`PORT`、`CORS_ORIGINS` 後，以環境變數 `ADMIN_USERNAME`、`ADMIN_NAME`、`ADMIN_PASSWORD` 執行 `npm run create-admin` 建立第一個管理員；帳號為 3–32 位、以英文字母開頭，可使用英文字母、數字、點、底線或連字號，密碼至少 8 字元。既有管理員升級時會自動取得原電郵 `@` 前的帳號名稱，遇到重名加序號，原密碼仍可使用。客戶端電郵登入與現有密碼規則不變。
 
 ## 編譯

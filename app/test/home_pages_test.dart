@@ -395,6 +395,15 @@ void main() {
       expect(find.byType(ApprovalCard), findsNWidgets(2));
     });
 
+    testWidgets('列表已含 cardData 時不再逐張請求 /plate-assets/:id，卡面內容一次到位', (tester) async {
+      plates = [
+        {'id': 'p1', 'route': '粵港', 'mainland_plate': '粵ZAB12港', 'card_number': 'GDp1', 'cardData': {'cardNumber': 'GDp1'}},
+      ];
+      await open(tester, '/vehicles');
+      expect(find.text('GDp1'), findsOneWidget);
+      expect(sent.where((r) => r.method == 'GET' && r.url.path == '/api/plate-assets/p1'), isEmpty);
+    });
+
     testWidgets('記住上次的看法（列表）', (tester) async {
       await open(tester, '/vehicles', prefs: {'flutter.plateView': 'list'});
       expect(find.text('搜尋車牌、公司'), findsOneWidget);

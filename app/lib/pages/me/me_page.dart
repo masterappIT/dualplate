@@ -165,9 +165,24 @@ class MePageState extends State<MePage> with PageShow {
               _menu([
                 _MenuRow('使用導覽', onTap: () => _set(() => guide = true)),
                 _MenuRow('服務條款及私隱聲明', onTap: () => context.push('/terms')),
-                _MenuRow('退出登入', onTap: logout),
               ]),
               top: 16,
+              bottom: 12,
+            ),
+            Blk(
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: logout,
+                child: CardBox(
+                  margin: EdgeInsets.zero,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    alignment: Alignment.center,
+                    child: Text('退出登入', style: ts(Fs.h, weight: w700, color: C.overdue)),
+                  ),
+                ),
+              ),
               bottom: 12,
             ),
           ]),
@@ -216,7 +231,7 @@ class MePageState extends State<MePage> with PageShow {
         ]),
       );
 
-  // 辦理記錄一行：標題＋狀態；下面內地車牌徽章和步驟
+  // 辦理記錄一行：標題＋狀態；下面內地車牌徽章和步驟；右邊 ›
   Widget _requestLine(Object? item, {required bool last}) {
     final plate = plateOfRequest(item, plates);
     return GestureDetector(
@@ -225,17 +240,23 @@ class MePageState extends State<MePage> with PageShow {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: C.rule))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text(at(item, 'title') == null ? '' : jsString(at(item, 'title')), style: ts(Fs.h, weight: w700, height: 1.4))),
-            const SizedBox(width: 12),
-            Pill(at(item, 'status') == null ? '' : jsString(at(item, 'status')), tone: toneOf(requestTone(at(item, 'status')))),
-          ]),
-          const SizedBox(height: 4),
-          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (plate.isNotEmpty) PlateChip(plate: plate, region: '內地', size: PlateChipSize.sm),
-            Text(clientStage(at(item, 'stage')), style: ts(Fs.body, color: C.ink2)),
-          ]),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text(at(item, 'title') == null ? '' : jsString(at(item, 'title')), style: ts(Fs.h, weight: w700, height: 1.4))),
+                const SizedBox(width: 12),
+                Pill(at(item, 'status') == null ? '' : jsString(at(item, 'status')), tone: toneOf(requestTone(at(item, 'status')))),
+              ]),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if (plate.isNotEmpty) PlateChip(plate: plate, region: '內地', size: PlateChipSize.sm),
+                Text(clientStage(at(item, 'stage')), style: ts(Fs.body, color: C.ink2)),
+              ]),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          const Chev(),
         ]),
       ),
     );

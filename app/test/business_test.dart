@@ -156,6 +156,18 @@ void main() {
       await t.pumpWidget(host(const PlateChip(plate: 'HK1234', region: '香港')));
       expect(t.widget<Text>(find.text('HK1234')).style!.color, PlateC.chipInk);
     });
+    testWidgets('澳門黑底白字，統一格式化成 XX-XX-XX', (t) async {
+      await t.pumpWidget(host(const PlateChip(plate: 'MA1234', region: '澳門')));
+      final style = t.widget<Text>(find.text('MA-12-34')).style!;
+      expect(style.color, PlateC.chipWhite);
+      expect(style.fontWeight, w800);
+      expect(find.bySemanticsLabel('澳門車牌 MA-12-34'), findsOneWidget);
+    });
+    testWidgets('澳門自動判斷並格式化空白分隔號碼', (t) async {
+      await t.pumpWidget(host(const PlateChip(plate: 'M 12 34')));
+      expect(t.widget<Text>(find.text('M-12-34')).style!.color, PlateC.chipWhite);
+      expect(find.bySemanticsLabel('澳門車牌 M-12-34'), findsOneWidget);
+    });
     testWidgets('沒有 region 的待補充用中性框', (t) async {
       await t.pumpWidget(host(const PlateChip()));
       expect(t.widget<Text>(find.text('待補充')).style!.color, C.ink3);

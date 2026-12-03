@@ -118,4 +118,18 @@ button::after{border:0}
 .choice-sheet.wd-action-sheet .wd-action-sheet__cancel{width:calc(100% - 32px);margin:0 16px 16px}
 /* 桌面寬度時，選單和確認框跟頁面同寬（640px）置中，不鋪滿整個視窗 */
 @media screen and (min-width:780px){.wd-popup.wd-action-sheet__popup{left:0;right:0;width:640px;margin:0 auto}}
+/* #ifdef H5 */
+.list-card,.menu-row,.status-tile,.bell,.link,.chip,.seg,.profile-head,.line,.logout-btn{cursor:pointer}
+/* 懸浮毛玻璃膠囊底欄（與 Flutter App 同步：iOS 26 Liquid Glass 風格） */
+uni-tabbar .uni-tabbar{left:16px!important;right:16px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;height:62px!important;padding:5px!important;border-radius:31px!important;background:rgba(255,255,255,.92)!important;backdrop-filter:saturate(180%) blur(28px)!important;-webkit-backdrop-filter:saturate(180%) blur(28px)!important;border:1px solid rgba(255,255,255,.85)!important;box-shadow:0 10px 28px rgba(11,37,29,.12),0 2px 6px rgba(11,37,29,.06)!important}
+uni-tabbar .uni-tabbar-border{display:none!important}
+uni-tabbar .uni-tabbar__item{height:50px!important;border-radius:26px!important;padding:0!important;transition:background-color .22s ease,transform .22s cubic-bezier(.22,1,.36,1)}
+uni-tabbar .uni-tabbar__item:active{transform:scale(.92)}
+uni-tabbar .uni-tabbar__icon{transition:transform .22s cubic-bezier(.34,1.56,.64,1)}
+uni-tabbar .uni-tabbar__item:active .uni-tabbar__icon{transform:scale(1.08)}
+uni-tabbar .uni-tabbar__bd{height:50px!important;padding:0!important;justify-content:center!important}
+uni-tabbar .uni-tabbar__label{font-size:11px!important;line-height:1.25!important;margin-top:2px!important;transition:color .18s ease}
+@media (prefers-reduced-motion:reduce){uni-tabbar .uni-tabbar__item,uni-tabbar .uni-tabbar__icon,uni-tabbar .uni-tabbar__label{transition:none}}
+@media screen and (min-width:780px){uni-tabbar .uni-tabbar{max-width:608px;margin:0 auto}}
+/* #endif */
 </style>

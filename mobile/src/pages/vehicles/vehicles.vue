@@ -16,8 +16,8 @@
       <view v-if="!visible.length" class="empty">沒有符合條件的牌照</view>
     </view>
     <view v-if="loaded && !plates.length" class="card empty-library"><text class="list-title">還沒有牌照記錄</text><text class="list-sub">{{ forMode('拍下批文卡正反面交給我們，我們會替你建立檔案。','按上面的「新增牌照」拍下批文卡，就能建立牌照。') }}</text></view>
-    <view class="card-deck" :style="deckStyle" v-if="mode==='cards' && plates.length">
-      <view v-for="(p,index) in plates" :key="p.id" class="deck-card" :style="deckCardStyle(index)">
+    <view class="card-deck" :style="deckStyle" v-if="mode==='cards' && orderedPlates.length">
+      <view v-for="(p,index) in orderedPlates" :key="p.id" class="deck-card" :style="deckCardStyle(index, orderedPlates.length)">
         <ApprovalCard :data="details[p.id]?.cardData || {}" :flip-on-tap="false" :tap-label="'單獨查看此批文卡'" @card-tap="selectPlate(p)"/>
       </view>
     </view>
@@ -59,14 +59,34 @@ function closeCard(){selectedPlateId.value='';flipped.value=false}
 // 安卓返回鍵先關批文卡預覽
 closeOnBack(()=>selectedPlate.value,closeCard)
 useBackClose()
-const cardReveal=230
-const deckStyle=computed(()=>({minHeight:`${490+Math.max(0,plates.value.length-1)*cardReveal}rpx`}))
-function deckCardStyle(index){return {zIndex:index+1,transform:`translateY(${index*cardReveal}rpx)`}}
+const cardReveal=220
+const healthRank={overdue:0,due:1,ok:2,pending:3}
+const summaryMap=computed(()=>Object.fromEntries(summaries.value.map(s=>[s.id,s])))
+// 批文卡排序：已逾期 → 快到期 → 正常 → 待整理；同級以使用中優先，再按批文卡號排序
+const orderedPlates=computed(()=>{
+  const byId=summaryMap.value
+  return [...plates.value].sort((a,b)=>{
+    const sa=byId[a.id],sb=byId[b.id]
+    const ha=healthRank[sa?.health]??4,hb=healthRank[sb?.health]??4
+    if(ha!==hb)return ha-hb
+    const ia=sa&&idle(sa)?1:0,ib=sb&&idle(sb)?1:0
+    if(ia!==ib)return ia-ib
+    return String(a.card_number||a.mainland_plate||'').localeCompare(String(b.card_number||b.mainland_plate||''))
+  })
+})
+const deckStyle=computed(()=>({minHeight:`${470+Math.max(0,orderedPlates.value.length-1)*cardReveal}rpx`}))
+// Apple Wallet 立體層疊：越靠後方的卡略微縮窄與後傾，每張卡向上投射陰影，形成實體卡疊景深
+function deckCardStyle(index,total){
+  const depth=Math.min(Math.max(0,total-1-index),6)
+  const scale=(1-depth*0.012).toFixed(4)
+  const tilt=(depth*1.4).toFixed(2)
+  return {zIndex:index+1,transform:`translateY(${index*cardReveal}rpx) scale(${scale}) rotateX(-${tilt}deg)`}
+}
 // Remember the customer's preferred view; the card stack is the default.
 function setMode(next){mode.value=next;uni.setStorageSync('plateView',next)}
 // The home page can ask for a pre-set filter (e.g. tapping "已逾期").
 const presets={ok:'',due:'attention',overdue:'attention'}
-async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});closeCard();const preset=uni.getStorageSync('plateFilter');if(preset!==''&&preset!=null){filter.value=presets[preset]??'';mode.value='list';uni.removeStorageSync('plateFilter')}try{const [p,overview]=await Promise.all([api('/plate-assets'),api('/my/overview')]);plates.value=p;summaries.value=overview.plates;const list=await Promise.all(p.map(item=>api('/plate-assets/'+item.id)));details.value=Object.fromEntries(list.map(item=>[item.id,item]))}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
+async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});closeCard();const preset=uni.getStorageSync('plateFilter');if(preset!==''&&preset!=null){filter.value=presets[preset]??'';mode.value='list';uni.removeStorageSync('plateFilter')}try{const [p,overview]=await Promise.all([api('/plate-assets'),api('/my/overview')]);const nextDetails={...details.value};const missing=[];for(const item of p){if(item.cardData&&typeof item.cardData==='object'){nextDetails[item.id]=item}else{missing.push(item)}}plates.value=p;summaries.value=overview.plates;details.value=nextDetails;if(missing.length){const list=await Promise.all(missing.map(item=>api('/plate-assets/'+item.id)));details.value={...details.value,...Object.fromEntries(list.map(item=>[item.id,item]))}}}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
 onShow(load)
 import PlateChip from '../../components/PlateChip.vue'
 </script>
@@ -75,9 +95,13 @@ import PlateChip from '../../components/PlateChip.vue'
 .view-switch{margin-bottom:16px}.search{margin-top:0}
 .add-plate{width:100%;margin-bottom:16px}
 .empty-library{text-align:center;padding:24px 16px}
-.card-deck{position:relative;min-height:465rpx;margin:12rpx 0 9rpx}
-.deck-card{position:absolute;left:0;right:0;top:0;transform-origin:center bottom;transition:transform .35s cubic-bezier(.22,.67,.22,1);will-change:transform}
-.deck-card :deep(.approval-preview){gap:0}.deck-card :deep(.approval-face){border-radius:12rpx;box-shadow:0 4rpx 12rpx #1b4c3828}.deck-card :deep(.flip-controls){display:none}
+.card-deck{position:relative;min-height:470rpx;margin:16rpx 0 24rpx;perspective:1100px;perspective-origin:center 35%}
+.deck-card{position:absolute;left:0;right:0;top:0;transform-origin:center top;transform-style:preserve-3d;transition:transform .35s cubic-bezier(.22,.67,.22,1),margin-top .25s ease;will-change:transform}
+.deck-card:active{margin-top:-10rpx}
+@media(hover:hover){.deck-card:hover{margin-top:-14rpx}}
+.deck-card :deep(.approval-preview){gap:0}
+.deck-card :deep(.approval-face){border-radius:20rpx;box-shadow:0 -10rpx 22rpx rgba(11,37,29,.16),0 16rpx 30rpx rgba(11,37,29,.18),0 2rpx 0 rgba(255,255,255,.75) inset}
+.deck-card :deep(.flip-controls){display:none}
 .wallet-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(7,24,18,.72);animation:overlay-in .25s ease both}
 .wallet-focus{width:100%;max-width:560px;max-height:calc(100vh - 48px);overflow-y:auto;padding:16px;border-radius:var(--r-panel);background:var(--paper);box-shadow:var(--float);animation:focus-in .35s cubic-bezier(.22,.67,.22,1) both}
 .focus-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}

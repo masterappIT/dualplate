@@ -25,8 +25,16 @@
     <view class="section-head"><text class="section-title">待辦<text v-if="todoList.length" class="num"> · {{ todoList.length }}</text></text></view>
     <view v-if="todoList.length">
       <view v-for="item in todoList" :key="item.key" class="list-card row" :class="{ 'warn-card': item.urgent }" @click="openTodo(item)">
-        <view class="grow"><text class="list-title">{{ item.title }}</text><text class="list-sub">{{ item.subtitle }}</text></view>
-        <DueDate v-if="item.deadline" :date="item.deadline.dueOn" :days="item.deadline.daysLeft" :level="item.deadline.level" /><text v-else class="chev">›</text>
+        <view class="grow">
+          <text class="list-title">{{ item.title }}</text>
+          <template v-if="item.actionHint">
+            <text v-if="item.owner" class="list-sub">{{ item.owner }}</text>
+            <text class="todo-hint">{{ item.actionHint }}</text>
+          </template>
+          <text v-else class="list-sub">{{ item.subtitle }}</text>
+        </view>
+        <view v-if="item.deadline" class="todo-trail"><DueDate :date="item.deadline.dueOn" :days="item.deadline.daysLeft" :level="item.deadline.level" /><text class="chev">›</text></view>
+        <text v-else class="chev">›</text>
       </view>
     </view>
     <view v-else-if="selfManaged" class="list-card"><text class="list-title">目前沒有快到期的事項</text><text class="list-sub">到期前會在這裏提醒你；辦好後按「已辦好」。</text></view>
@@ -71,7 +79,10 @@ const actionNotices=new Set(['attachment','self_handled_returned'])
 const clientAction=item=>['due','overdue'].includes(item.level)&&(item.handledBy==='you'||item.code==='crossing_90')
 const todoList=computed(()=>[
   ...data.value.todos.map((t,i)=>({key:'t'+i,title:t.title,subtitle:t.subtitle,requestId:t.requestId,urgent:true})),
-  ...data.value.deadlines.filter(clientAction).map(d=>({key:'d'+d.code+d.ownerId+(d.period||''),title:d.name,subtitle:[d.ownerLabel,d.code==='crossing_90'?'過關後按「今天已過關」':d.markable?'辦好後按「已辦好」':'請你自行辦理'].filter(Boolean).join(' · '),deadline:d,plateId:d.plateId,urgent:d.level==='overdue'})),
+  ...data.value.deadlines.filter(clientAction).map(d=>{
+    const actionHint=d.code==='crossing_90'?'過關後按「今天已過關」':d.markable?'辦好後按「已辦好」':'請你自行辦理'
+    return {key:'d'+d.code+d.ownerId+(d.period||''),title:d.name,owner:d.ownerLabel||'',actionHint,subtitle:[d.ownerLabel,actionHint].filter(Boolean).join(' · '),deadline:d,plateId:d.plateId,urgent:d.level==='overdue'}
+  }),
   ...notices.value.filter(n=>!n.read&&actionNotices.has(n.kind)).map(n=>({key:'n'+n.id,title:n.title,subtitle:n.body,notice:n,urgent:true}))
 ])
 function openTodo(item){if(item.requestId)return openRequest(item.requestId);if(item.notice){const n=item.notice;n.read=true;api('/my/notifications/read','POST',{id:n.id}).catch(()=>{});if(!n.link)return;const tabs=['/pages/index/index','/pages/vehicles/vehicles','/pages/companies/companies','/pages/me/me'];return tabs.includes(n.link)?uni.switchTab({url:n.link}):uni.navigateTo({url:n.link})}openDeadline(item.deadline)}
@@ -103,6 +114,8 @@ onShow(load)
 .new-request{width:100%;margin-top:16px}
 .first-plate{margin-top:12px}.first-plate-btn{width:100%;margin-top:12px}.all-deadlines{display:block;text-align:center;padding:8px 0}
 .req-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}.req-meta .list-sub{margin-top:0}
+.todo-hint{display:block;margin-top:4px;font-size:var(--fs-meta);font-weight:700;line-height:1.4;color:var(--jade)}
+.todo-trail{display:flex;align-items:center;gap:6px;flex:none}
 .bell{position:relative;flex:none;width:40px;height:40px;border-radius:50%;background:var(--card);display:flex;align-items:center;justify-content:center}.bell-icon{width:20px;height:20px}
 .bell-dot{position:absolute;top:-4px;right:-6px;min-width:20px;height:20px;padding:0 4px;border-radius:99px;background:var(--plate-yellow);color:var(--jade-deep);font-size:var(--fs-cap);font-weight:800;line-height:18px;text-align:center;border:1px solid var(--jade-deep)}
 </style>

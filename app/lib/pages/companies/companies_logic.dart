@@ -1,6 +1,6 @@
 // 我的公司頁的計算：照抄 mobile/src/pages/companies/companies.vue（報帳狀態、登記號碼名稱、牌照標籤、提示改寫、待核對）。
 import '../../core/js.dart';
-import '../plate_detail/plate_detail_logic.dart' show at;
+import '../plate_detail/plate_detail_logic.dart' show at, listOf;
 
 // 客戶看的報帳狀態：只分辦好、辦理中、未開始
 String filingWord(Object? f) {
@@ -40,3 +40,20 @@ String companyHint(Object? hint) => jsString(hint).replaceFirst('在「我的公
 // 客戶自行修改公司資料和到期日：立即生效，顧問再核對
 bool isPendingIn(List<dynamic> pending, Object? type, Object? id, [String? field]) =>
     pending.any((x) => at(x, 'entityType') == type && at(x, 'entityId') == id && (field == null || at(x, 'field') == field));
+
+typedef GroupUrgent = ({String text, String tone, int rank});
+
+GroupUrgent? groupUrgent(Object? g) {
+  final list = listOf(at(g, 'deadlines'));
+  final overdue = list.where((d) => at(d, 'level') == 'overdue').length;
+  if (overdue > 0) return (text: '$overdue 項已逾期', tone: 'red', rank: 0);
+  final due = list.where((d) => at(d, 'level') == 'due').length;
+  if (due > 0) return (text: '$due 項快到期', tone: 'amber', rank: 1);
+  return null;
+}
+
+List<dynamic> orderedGroups(List<dynamic> groups) {
+  final copy = [...groups];
+  copy.sort((a, b) => (groupUrgent(a)?.rank ?? 2).compareTo(groupUrgent(b)?.rank ?? 2));
+  return copy;
+}

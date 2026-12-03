@@ -16,7 +16,14 @@ class PlateChip extends StatelessWidget {
 
   static String shownOf(String plate) => plate.trim().isEmpty ? '待補充' : plate.trim();
 
-  // 內地（漢字開頭，如「粵Z」）黑底白字；澳門（M 開頭加數字分段，如「MM-12-34」）白底黑字；
+  // 澳門車牌統一顯示成 XX-XX-XX（如 MA-12-34、M-12-34）
+  static String formatMacau(String value) {
+    final compact = value.trim().toUpperCase().replaceAll(RegExp(r'[\s\-]+'), '');
+    final m = RegExp(r'^([A-Z]{1,2})(\d{2})(\d{2})$').firstMatch(compact);
+    return m == null ? value.trim() : '${m[1]}-${m[2]}-${m[3]}';
+  }
+
+  // 內地（漢字開頭，如「粵Z」）黑底白字；澳門（M 開頭加數字分段，如「MA-12-34」）黑底白字銀灰框；
   // 香港（1–8 個英文字母、數字或空格）黃底黑字；判斷不了用中性框。
   static PlateKind kindOf(String plate, [String region = '']) {
     if (region.isNotEmpty) return const {'內地': PlateKind.mainland, '香港': PlateKind.hk, '澳門': PlateKind.mo}[region] ?? PlateKind.unknown;
@@ -33,7 +40,8 @@ class PlateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shown = shownOf(plate), kind = kindOf(plate, region);
+    final raw = shownOf(plate), kind = kindOf(plate, region);
+    final shown = kind == PlateKind.mo ? formatMacau(raw) : raw;
     // .md{font-size:14} .sm{12; padding:1px 6px} .lg{16; padding:4px 10px}；預設 padding:2px 8px
     final (fs, pad) = switch (size) {
       PlateChipSize.sm => (Fs.cap, const EdgeInsets.symmetric(horizontal: 6, vertical: 1)),
@@ -44,7 +52,7 @@ class PlateChip extends StatelessWidget {
     final (bg, fg, rings) = switch (kind) {
       PlateKind.mainland => (PlateC.chipMainland, PlateC.chipWhite, const [(1.0, PlateC.chipMainland), (2.0, PlateC.chipWhite)]),
       PlateKind.hk => (C.plateYellow, PlateC.chipInk, const [(1.0, PlateC.chipEdge)]),
-      PlateKind.mo => (PlateC.chipWhite, PlateC.chipInk, const [(1.0, PlateC.chipInk)]),
+      PlateKind.mo => (PlateC.chipMainland, PlateC.chipWhite, const [(1.0, PlateC.chipMainland), (2.0, PlateC.moEdge)]),
       PlateKind.unknown => (C.mutedBg, C.ink3, const [(1.0, C.rule)]),
     };
     return Semantics(
