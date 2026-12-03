@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { api, dateTime, photoData } from '../../api'
 import Tag from '../ui/Tag.vue'
+import Modal from '../ui/Modal.vue'
 import FilePreviewModal from './FilePreviewModal.vue'
 
 // 車輛證件：內地行駛證、香港車輛牌照與牌簿／澳門車輛登記文件、保險單。上傳原件 → 系統讀出欄位，
@@ -9,6 +10,7 @@ import FilePreviewModal from './FilePreviewModal.vue'
 const props = defineProps({ vehicleId: String })
 const emit = defineEmits(['saved', 'error', 'updated'])
 const data = ref(null), busy = ref(''), preview = ref(null)
+const editing = ref(null), editForm = ref({}), savingEdit = ref(false)
 const statusText = { uncertain: '請核對', failed: '未能辨識' }
 
 async function load() {
@@ -47,6 +49,24 @@ async function upload(doc, event) {
 function open(doc) {
   preview.value = { label: doc.label, mime: doc.mime || '', path: `/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${doc.kind}/image` }
 }
+function openEdit(doc) {
+  const map = Object.fromEntries((doc.fields || []).map(field => [field.key, field.value || '']))
+  const defs = doc.fieldDefs?.length ? doc.fieldDefs : (doc.fields || []).map(field => ({ key: field.key, label: field.label, type: 'text' }))
+  editForm.value = Object.fromEntries(defs.map(def => [def.key, map[def.key] || '']))
+  editing.value = { kind: doc.kind, label: doc.label, fieldDefs: defs }
+}
+async function saveEdit() {
+  if (!editing.value || savingEdit.value) return
+  savingEdit.value = true
+  try {
+    const result = await api(`/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${editing.value.kind}`, 'PATCH', { fields: editForm.value })
+    data.value = { vehicleId: result.vehicleId, retired: result.retired, documents: result.documents, checks: result.checks }
+    emit('updated', result.vehicle)
+    const note = result.applied?.length ? `，並已補填車輛資料：${result.applied.map(item => `${item.label} ${item.value}`).join('、')}` : ''
+    emit('saved', `${editing.value.label}內容已修正${note}`)
+    editing.value = null
+  } catch (error) { emit('error', error) } finally { savingEdit.value = false }
+}
 watch(() => props.vehicleId, load, { immediate: true })
 defineExpose({ load })
 </script>
@@ -79,6 +99,7 @@ defineExpose({ load })
         </dl>
         <div class="document-actions">
           <button v-if="doc.uploaded" type="button" class="button" @click="open(doc)">看原件</button>
+          <button v-if="doc.uploaded && doc.recognizable && !data.retired" type="button" class="button" @click="openEdit(doc)">修改內容</button>
           <label v-if="!data.retired" class="button file-button" :class="{ disabled: !!busy }">
             {{ busy === doc.kind ? (doc.recognizable ? '正在處理…' : '正在上傳…') : doc.uploaded ? '重新上傳' : '上傳相片／PDF' }}
             <input type="file" accept="image/png,image/jpeg,application/pdf" :disabled="!!busy" :aria-label="`上傳${doc.label}`" @change="upload(doc, $event)" />
@@ -88,6 +109,20 @@ defineExpose({ load })
     </div>
     <p v-else class="cell-sub">正在載入證件…</p>
     <FilePreviewModal :open="!!preview" :title="preview ? `${preview.label} · 原件` : ''" sub="上傳的原件；請逐欄對照車輛資料。" :path="preview?.path" :mime="preview?.mime" :file-name="preview?.label" @close="preview = null" @error="emit('error', $event)" />
+    <Modal :open="!!editing" :title="editing ? `修改${editing.label}內容` : ''" sub="對照原件手動修正辨識結果；仍空白的車輛資料會一併補齊，不會覆蓋已有資料。" :width="560" @close="editing = null">
+      <form v-if="editing" id="vehicle-doc-edit-form" class="form-grid" @submit.prevent="saveEdit">
+        <label v-for="def in editing.fieldDefs" :key="def.key" class="field">
+          <span>{{ def.label }}</span>
+          <input v-if="def.type === 'date'" v-model="editForm[def.key]" type="date" />
+          <input v-else-if="def.type === 'year'" v-model="editForm[def.key]" type="number" min="1950" max="2099" placeholder="例如 2021" />
+          <input v-else v-model="editForm[def.key]" type="text" maxlength="60" :placeholder="`請輸入${def.label}`" />
+        </label>
+      </form>
+      <template #footer>
+        <button type="button" class="button" :disabled="savingEdit" @click="editing = null">取消</button>
+        <button type="submit" form="vehicle-doc-edit-form" class="button primary" :disabled="savingEdit">{{ savingEdit ? '正在儲存…' : '儲存修正' }}</button>
+      </template>
+    </Modal>
   </section>
 </template>
 

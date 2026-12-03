@@ -524,3 +524,45 @@ test('香港私家車製造年份滿 6 年時，驗車指引標示須辦香港�
   assert.equal(hkRule.state, 'required')
   assert.match(hkRule.label, /已滿 6 年/)
 })
+
+// ── 手動修正車輛證件辨識欄位 ──
+test('已上傳的可辨識證件可手動修正欄位、消除不一致警示並補填空白車輛資料', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'ED1001', mainlandPlate: '粵Z98B7港', vin: null })
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF')
+  assert.equal((await upload(vehicleId, 'cn_licence', `data:application/pdf;base64,${pdf.toString('base64')}`)).status, 200)
+  const patched = await request(`/vehicles/${vehicleId}/documents/cn_licence`, 'PATCH', {
+    fields: { plate: '粵Z98B7港', vehicleType: '小型普通客車', brandModel: '豐田牌GTM6490', vin: 'JTMHV05J804012345', registeredOn: '2020-05-10', issuedOn: '2023-06-01' }
+  })
+  assert.equal(patched.status, 200, JSON.stringify(patched.body))
+  assert.equal(patched.body.updated, true)
+  assert.equal(patched.body.vehicle.vin, 'JTMHV05J804012345')
+  assert.equal(patched.body.applied.length, 1)
+  const doc = patched.body.documents.find(item => item.kind === 'cn_licence')
+  assert.equal(doc.fields.find(f => f.key === 'vin').value, 'JTMHV05J804012345')
+  assert.equal(doc.fields.find(f => f.key === 'vin').status, 'ok')
+  assert.equal(patched.body.checks.length, 0)
+  // 已有 VIN 時再修正不會覆蓋車輛資料，但會觸發不一致提示
+  const mismatch = await request(`/vehicles/${vehicleId}/documents/cn_licence`, 'PATCH', { fields: { vin: 'OTHERVIN000000001' } })
+  assert.equal(mismatch.status, 200)
+  assert.equal(mismatch.body.vehicle.vin, 'JTMHV05J804012345')
+  assert.ok(mismatch.body.checks.some(c => c.code === 'vin_mismatch'))
+})
+test('手動修正車輛證件拒絕無效輸入、未上傳、不需辨識類別、已換走車輛與越權操作', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'ED1002' })
+  // 未上傳 404
+  assert.equal((await request(`/vehicles/${vehicleId}/documents/cn_licence`, 'PATCH', { fields: { vin: 'ABC' } })).status, 404)
+  // 不需辨識類別 400
+  assert.equal((await upload(vehicleId, 'cn_ctpl', tinyPng)).status, 200)
+  assert.equal((await request(`/vehicles/${vehicleId}/documents/cn_ctpl`, 'PATCH', { fields: { vin: 'ABC' } })).status, 400)
+  // 上傳可辨識證件後測邊界輸入
+  assert.equal((await upload(vehicleId, 'hk_registration', tinyPng)).status, 200)
+  for (const body of [null, [], {}, { fields: null }, { fields: [] }, { fields: 'bad' }, { fields: { firstRegisteredOn: '2025-02-31' } }, { fields: { firstRegisteredOn: '2025/01/01' } }, { fields: { manufacturedYear: '1800' } }, { fields: { manufacturedYear: 'abcd' } }, { fields: { brand: ['x'] } }, { fields: { brand: 'a'.repeat(61) } }]) {
+    assert.equal((await request(`/vehicles/${vehicleId}/documents/hk_registration`, 'PATCH', body)).status, 400, JSON.stringify(body))
+  }
+  // 越權：別的客戶、別的租戶 404
+  assert.equal((await request(`/vehicles/${vehicleId}/documents/hk_registration`, 'PATCH', { fields: { brand: 'TOYOTA' } }, 'second-client')).status, 404)
+  assert.equal((await request(`/vehicles/${vehicleId}/documents/hk_registration`, 'PATCH', { fields: { brand: 'TOYOTA' } }, 'foreign-admin')).status, 404)
+  // 已換走車輛不可修改 400
+  state.db.prepare('UPDATE vehicles SET retired_on=? WHERE id=?').run('2026-01-01', vehicleId)
+  assert.equal((await request(`/vehicles/${vehicleId}/documents/hk_registration`, 'PATCH', { fields: { brand: 'TOYOTA' } })).status, 400)
+})

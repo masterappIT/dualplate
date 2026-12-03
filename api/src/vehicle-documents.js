@@ -2,7 +2,7 @@ import { db, id, now } from './db.js'
 import { logChanges, logPlateChanges } from './client-edits.js'
 import { vehicleFacts } from './plate-facts.js'
 import { ruleMatches } from './rules.js'
-import { fieldLabels, recognizeVehicleDocument } from './vehicle-ocr.js'
+import { documentFields, fieldLabels, recognizeVehicleDocument } from './vehicle-ocr.js'
 
 // 車輛證件（負責人 2026-10-17，管理者確認）：車輛綁定內地行駛證與香港車輛牌照／澳門車輛登記文件。
 // 上傳原件相片 → 辨識 → 只填入車輛資料中仍是空白的欄位（不覆蓋已有資料），香港車輛牌照的有效期寫入到期日；
@@ -58,6 +58,14 @@ export function documentChecks(vehicle, rows) {
   return checks
 }
 
+const DATE_FIELD_KEYS = new Set(['registeredOn', 'issuedOn', 'expiresOn', 'firstRegisteredOn'])
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+const fieldTypeOf = key => DATE_FIELD_KEYS.has(key) ? 'date' : key === 'manufacturedYear' ? 'year' : 'text'
+
 function documentsView(vehicle) {
   const rows = all('SELECT vehicle_id, kind, mime, fields_json, uploaded_by_name, uploaded_at FROM vehicle_documents WHERE vehicle_id=?', vehicle.id)
   return {
@@ -65,8 +73,9 @@ function documentsView(vehicle) {
     retired: !!vehicle.retired_on,
     documents: kindsFor(vehicle).map(([code, kind]) => {
       const row = rows.find(item => item.kind === code), stored = parseFields(row)
+      const fieldDefs = kind.recognize ? (documentFields[code] || []).map(spec => ({ key: spec.key, label: fieldLabels[spec.key] || spec.key, type: fieldTypeOf(spec.key) })) : []
       const fields = kind.recognize && row ? Object.entries(stored.fieldStatus || {}).map(([key, status]) => ({ key, label: fieldLabels[key] || key, value: status.value || '', status: status.status })) : []
-      return { kind: code, label: kind.label(vehicle), hint: kind.hint, recognizable: kind.recognize, primary: !!kind.primary, uploaded: !!row, mime: row?.mime || '', uploadedAt: row?.uploaded_at || null, uploadedByName: row?.uploaded_by_name || '', fields }
+      return { kind: code, label: kind.label(vehicle), hint: kind.hint, recognizable: kind.recognize, primary: !!kind.primary, uploaded: !!row, mime: row?.mime || '', uploadedAt: row?.uploaded_at || null, uploadedByName: row?.uploaded_by_name || '', fields, fieldDefs }
     }),
     checks: documentChecks(vehicle, rows)
   }
@@ -161,6 +170,46 @@ export async function vehicleDocumentRoutes(req, res, url, user, { json, fail, p
     if (!row) return fail(res, 404, '尚未上傳此證件'), true
     res.writeHead(200, { 'content-type': row.mime, 'content-disposition': 'inline', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
     return res.end(Buffer.from(row.data)), true
+  }
+
+  if (method === 'PATCH') {
+    if (vehicle.retired_on) return fail(res, 400, '這部車已換走，保留作記錄，不可再修改證件'), true
+    if (!kind.recognize) return fail(res, 400, '此類證件沒有可修改的欄位'), true
+    const row = one('SELECT fields_json FROM vehicle_documents WHERE vehicle_id=? AND kind=?', vehicle.id, code)
+    if (!row) return fail(res, 404, '尚未上傳此證件'), true
+    const body = await parseBody(req)
+    if (!isObject(body) || !isObject(body.fields)) return fail(res, 400, '請提供要修改的欄位'), true
+    const specs = documentFields[code] || []
+    const stored = parseFields(row)
+    const nextFields = {}, nextStatus = {}
+    const maxYear = new Date().getFullYear() + 1
+    for (const spec of specs) {
+      if (Object.hasOwn(body.fields, spec.key)) {
+        const raw = body.fields[spec.key]
+        if (raw !== null && raw !== undefined && typeof raw !== 'string' && typeof raw !== 'number') return fail(res, 400, `${fieldLabels[spec.key] || spec.key}格式不正確`), true
+        const val = String(raw ?? '').trim()
+        if (val.length > 60) return fail(res, 400, `${fieldLabels[spec.key] || spec.key}不可超過 60 個字`), true
+        if (val && DATE_FIELD_KEYS.has(spec.key) && !isValidIsoDate(val)) return fail(res, 400, `${fieldLabels[spec.key] || spec.key}須為有效的 YYYY-MM-DD 日期`), true
+        if (val && spec.key === 'manufacturedYear' && (!/^\d{4}$/.test(val) || Number(val) < 1950 || Number(val) > maxYear)) return fail(res, 400, '製造年份格式不正確'), true
+        nextFields[spec.key] = val
+        nextStatus[spec.key] = val ? { value: val, status: 'ok', confidence: 100, manual: true } : { value: '', status: 'failed', confidence: 0, manual: true }
+      } else {
+        const prev = stored.fieldStatus?.[spec.key]
+        nextFields[spec.key] = stored.fields?.[spec.key] || prev?.value || ''
+        nextStatus[spec.key] = prev || { value: '', status: 'failed', confidence: 0 }
+      }
+    }
+    const nextRecognized = { fields: nextFields, fieldStatus: nextStatus }
+    let applied = []
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const fresh = { ...one('SELECT * FROM vehicles WHERE id=?', vehicle.id), tenant_id: vehicle.tenant_id }
+      db.prepare('UPDATE vehicle_documents SET fields_json=? WHERE vehicle_id=? AND kind=?').run(JSON.stringify(nextRecognized), vehicle.id, code)
+      applied = applyRecognized({ vehicle: fresh, kind: code, recognized: nextRecognized, user })
+      db.exec('COMMIT')
+    } catch (error) { db.exec('ROLLBACK'); throw error }
+    const updated = one('SELECT * FROM vehicles WHERE id=?', vehicle.id)
+    return json(res, 200, { kind: code, updated: true, fieldStatus: nextStatus, applied, vehicle: updated, ...documentsView({ ...updated, tenant_id: vehicle.tenant_id }) }), true
   }
 
   if (method !== 'POST') return fail(res, 405, '不支援此操作'), true
