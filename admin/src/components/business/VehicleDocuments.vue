@@ -1,6 +1,6 @@
 <script setup>
-import { ref, watch } from 'vue'
-import { api, dateTime, photoData } from '../../api'
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { api, dateTime, photoData, privateFile } from '../../api'
 import Tag from '../ui/Tag.vue'
 import Modal from '../ui/Modal.vue'
 import FilePreviewModal from './FilePreviewModal.vue'
@@ -10,7 +10,8 @@ import FilePreviewModal from './FilePreviewModal.vue'
 const props = defineProps({ vehicleId: String })
 const emit = defineEmits(['saved', 'error', 'updated'])
 const data = ref(null), busy = ref(''), preview = ref(null)
-const editing = ref(null), editForm = ref({}), savingEdit = ref(false)
+const editing = ref(null), editForm = ref({}), savingEdit = ref(false), editOriginalUrl = ref('')
+let editOriginalSeq = 0
 const statusText = { uncertain: '請核對', failed: '未能辨識' }
 
 async function load() {
@@ -49,24 +50,46 @@ async function upload(doc, event) {
 function open(doc) {
   preview.value = { label: doc.label, mime: doc.mime || '', path: `/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${doc.kind}/image` }
 }
-function openEdit(doc) {
+function revokeEditOriginal() {
+  if (editOriginalUrl.value) {
+    URL.revokeObjectURL(editOriginalUrl.value)
+    editOriginalUrl.value = ''
+  }
+}
+function closeEdit() {
+  editOriginalSeq += 1
+  revokeEditOriginal()
+  editing.value = null
+}
+async function openEdit(doc) {
   const map = Object.fromEntries((doc.fields || []).map(field => [field.key, field.value || '']))
   const defs = doc.fieldDefs?.length ? doc.fieldDefs : (doc.fields || []).map(field => ({ key: field.key, label: field.label, type: 'text' }))
   editForm.value = Object.fromEntries(defs.map(def => [def.key, map[def.key] || '']))
   editing.value = { kind: doc.kind, label: doc.label, fieldDefs: defs }
+  const seq = ++editOriginalSeq
+  revokeEditOriginal()
+  try {
+    const raw = await privateFile(`/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${doc.kind}/image`)
+    if (seq !== editOriginalSeq || !editing.value) return
+    const mime = (raw.type || doc.mime || '').toLowerCase()
+    const blob = raw.type ? raw : (mime ? new Blob([raw], { type: mime }) : raw)
+    editOriginalUrl.value = URL.createObjectURL(blob)
+  } catch { /* 原件載入失敗不影響手動修正表單 */ }
 }
 async function saveEdit() {
   if (!editing.value || savingEdit.value) return
   savingEdit.value = true
   try {
+    const label = editing.value.label
     const result = await api(`/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${editing.value.kind}`, 'PATCH', { fields: editForm.value })
     data.value = { vehicleId: result.vehicleId, retired: result.retired, documents: result.documents, checks: result.checks }
     emit('updated', result.vehicle)
-    const note = result.applied?.length ? `，並已補填車輛資料：${result.applied.map(item => `${item.label} ${item.value}`).join('、')}` : ''
-    emit('saved', `${editing.value.label}內容已修正${note}`)
-    editing.value = null
+    const note = result.applied?.length ? `，並已更新車輛資料：${result.applied.map(item => `${item.label} ${item.value}`).join('、')}` : ''
+    emit('saved', `${label}內容已修正${note}`)
+    closeEdit()
   } catch (error) { emit('error', error) } finally { savingEdit.value = false }
 }
+onBeforeUnmount(() => { editOriginalSeq += 1; revokeEditOriginal() })
 watch(() => props.vehicleId, load, { immediate: true })
 defineExpose({ load })
 </script>
@@ -94,7 +117,7 @@ defineExpose({ load })
         <dl v-if="doc.fields.length" class="key-value document-fields">
           <div v-for="field in doc.fields" :key="field.key">
             <dt>{{ field.label }}</dt>
-            <dd>{{ field.value || '—' }} <Tag v-if="field.status !== 'ok'" tone="warning">{{ statusText[field.status] }}</Tag></dd>
+            <dd>{{ field.value || '—' }} <Tag v-if="statusText[field.status]" tone="warning">{{ statusText[field.status] }}</Tag></dd>
           </div>
         </dl>
         <div class="document-actions">
@@ -109,7 +132,7 @@ defineExpose({ load })
     </div>
     <p v-else class="cell-sub">正在載入證件…</p>
     <FilePreviewModal :open="!!preview" :title="preview ? `${preview.label} · 原件` : ''" sub="上傳的原件；請逐欄對照車輛資料。" :path="preview?.path" :mime="preview?.mime" :file-name="preview?.label" @close="preview = null" @error="emit('error', $event)" />
-    <Modal :open="!!editing" :title="editing ? `修改${editing.label}內容` : ''" sub="對照原件手動修正辨識結果；仍空白的車輛資料會一併補齊，不會覆蓋已有資料。" :width="560" @close="editing = null">
+    <Modal :open="!!editing" :title="editing ? `修改${editing.label}內容` : ''" sub="對照原件手動修正辨識結果；空白或原由本證件填入的車輛資料會一併更新，不覆蓋其他已有資料。" :width="560" @close="closeEdit">
       <form v-if="editing" id="vehicle-doc-edit-form" class="form-grid" @submit.prevent="saveEdit">
         <label v-for="def in editing.fieldDefs" :key="def.key" class="field">
           <span>{{ def.label }}</span>
@@ -119,7 +142,8 @@ defineExpose({ load })
         </label>
       </form>
       <template #footer>
-        <button type="button" class="button" :disabled="savingEdit" @click="editing = null">取消</button>
+        <a v-if="editOriginalUrl" :href="editOriginalUrl" target="_blank" rel="noopener" class="button modal-foot-start">新分頁看原件</a>
+        <button type="button" class="button" :disabled="savingEdit" @click="closeEdit">取消</button>
         <button type="submit" form="vehicle-doc-edit-form" class="button primary" :disabled="savingEdit">{{ savingEdit ? '正在儲存…' : '儲存修正' }}</button>
       </template>
     </Modal>
@@ -137,5 +161,6 @@ defineExpose({ load })
 .document-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .file-button { position: relative; }
 .file-button.disabled { pointer-events: none; opacity: .6; }
+.modal-foot-start { margin-right: auto; text-decoration: none; }
 .document-image { display: block; max-width: 100%; margin: 0 auto; }
 </style>

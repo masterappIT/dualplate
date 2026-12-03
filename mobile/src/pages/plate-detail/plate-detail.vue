@@ -25,10 +25,9 @@
       </view>
       <button v-if="summary.id" class="btn-line change-button" @click="askChanges">有變動？</button>
 
-      <!-- 其他資料：平時收起，標題列顯示摘要 -->
-      <text v-if="summary.id" class="section-title other-title">其他資料</text>
+      <!-- 分組折疊：按使用頻率排，平時收起，標題列顯示摘要 -->
       <view v-if="summary.id">
-      <view v-if="!cardSelfManaged" class="list-card row fold-head" @click="openScope(p.id)"><text class="fold-title">委託內容</text><text class="fold-sum grow">哪些事由我們負責</text><text class="chev">›</text></view>
+      <text class="section-title other-title">提醒與待辦</text>
       <view :id="'fold-deadlines'" class="list-card row fold-head" @click="toggle('deadlines')"><text class="fold-title">到期項目</text><text class="fold-sum grow">{{ deadlineSummary }}</text><text class="chev">{{ open.deadlines ? '⌃' : '›' }}</text></view>
       <view v-if="open.deadlines" class="fold-body">
         <view class="card list">
@@ -58,6 +57,7 @@
           <view v-if="summary.crossing?.enabled"><view class="ticket-rule" /><view class="row"><text class="line-sub">{{ summary.crossing?.lastCrossedOn ? '上次過關 '+summary.crossing.lastCrossedOn : '請記錄最近一次過關日期' }}</text><DueDate v-if="summary.crossing?.nextDueOn" :date="summary.crossing.nextDueOn" /><StampMark v-if="justCrossed" text="已過關" tone="jade" play class="crossing-stamp" /></view><button class="primary crossing-button" :disabled="crossingBusy" @click="markCrossed(todayIso())">{{ crossingBusy ? '記錄中' : '今天已過關' }}</button><picker mode="date" :end="todayIso()" @change="markCrossed($event.detail.value)"><text class="link other-date">其他日期過關 ›</text></picker></view>
         </view>
       </view>
+      <text class="section-title other-title">牌證與車輛</text>
       <view :id="'fold-card'" class="list-card row fold-head" @click="toggle('card')"><text class="fold-title">批文卡</text><text class="fold-sum grow">{{ cardSummary(p) }}</text><text class="chev">{{ open.card ? '⌃' : '›' }}</text></view>
       <view v-if="open.card" class="fold-body">
             <view class="card approval">
@@ -70,91 +70,7 @@
         </view>
       </view>
       </view>
-      <view :id="'fold-vehicle'" class="list-card row fold-head" @click="toggle('vehicle')"><text class="fold-title">車輛與證件</text><text class="fold-sum grow">{{ vehicleSummary }}</text><text class="chev">{{ open.vehicle ? '⌃' : '›' }}</text></view>
-      <view v-if="open.vehicle" class="fold-body">
-    <!-- 通行證與備案（管理者 2026-11-04）：所有客戶自己填；已填的同時列在「到期項目」，照常提醒 -->
-    <view v-if="vehiclePermits.length" class="card list permits">
-      <text class="undated-title">通行證與備案</text>
-      <view v-for="item in vehiclePermits" :key="item.code" class="line">
-        <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text></view>
-        <picker mode="date" :value="item.dueOn || undefined" @change="item.dueOn ? saveDate(item,$event.detail.value) : fillDate(item,$event.detail.value)"><view class="date-edit"><DueDate v-if="item.dueOn" :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">{{ item.dueOn ? '修改' : '填日期' }}</text></view></picker>
-      </view>
-    </view>
-    <view v-if="!creating && loaded && plates[0] && !boundVehicles.length && plates[0].installation_status !== '未上牌'">
-      <view class="card">
-        <text class="line-title">尚未登記車輛</text>
-        <text class="line-sub">{{ plates[0].local_plate ? '按港澳車牌 ' + plates[0].local_plate + ' 登記這部車，之後可拍下行駛證、' + (plates[0].route === '粵澳' ? '澳門車輛登記文件' : '香港車輛牌照') + '和保險單，系統會讀出車架號碼和日期。' : '請先在上方填寫港澳車牌，再登記車輛。' }}</text>
-        <button v-if="plates[0].local_plate" class="btn-sm solid register-vehicle" :disabled="registeringVehicle" @click="registerVehicle">{{ registeringVehicle ? '正在登記…' : '登記這部車' }}</button>
-      </view>
-    </view>
-    <view v-if="!creating && boundVehicles.length">
-      <view v-for="v in boundVehicles" :key="v.id" class="card">
-        <view class="row"><PlateChip :plate="v.plate" :region="v.origin==='內地'?'內地':v.origin==='澳門'?'澳門':'香港'" /><text class="pill gray">{{ v.type }}</text></view>
-        <view class="kv facts"><text class="k">車型</text><text class="v">{{ [v.brand,v.model].filter(Boolean).join(' ') || '待補充' }}</text><text class="k">類別</text><text class="v">{{ v.route }} · {{ v.origin }}車</text><template v-if="v.manufactured_year"><text class="k">製造年份</text><text class="v num">{{ v.manufactured_year }}</text></template></view>
-        <text v-if="isPending('vehicle',v.id)" class="pill amber pending-tag">已修改，待核對</text>
-        <view class="more" @click="editVehicle(v)">{{ editingVehicleId===v.id ? '收起車輛修改' : '修改車輛資料 ›' }}</view>
-        <view v-if="editingVehicleId===v.id" class="inline-editor">
-          <text class="field-label">車牌</text><input class="field num" v-model="vehicleForm.plate" placeholder="車牌號碼"/>
-          <text class="field-label">品牌</text><input class="field" v-model="vehicleForm.brand" placeholder="例如 Toyota"/>
-          <text class="field-label">型號</text><input class="field" v-model="vehicleForm.model" placeholder="例如 Alphard"/>
-          <text class="field-label">車架號碼</text><input class="field num" v-model="vehicleForm.vin" placeholder="按行車證填寫"/>
-          <text class="field-label">製造年份</text><input class="field num" type="number" v-model="vehicleForm.manufacturedYear" placeholder="例如 2021"/>
-          <text class="field-label">首次登記日期</text><picker mode="date" :value="vehicleForm.firstRegisteredOn" @change="vehicleForm.firstRegisteredOn=$event.detail.value"><view class="field picker"><text>{{ vehicleForm.firstRegisteredOn || '選擇日期' }}</text><text class="chev">›</text></view></picker>
-          <view class="editor-actions"><button class="btn-sm" @click="editingVehicleId=''">取消</button><button class="btn-sm solid" :disabled="savingVehicle" @click="saveVehicle(v)">{{ savingVehicle ? '正在儲存…' : '儲存車輛資料' }}</button></view>
-        </view>
-        <view class="ticket-rule" />
-        <text class="line-title">車輛證件</text>
-        <text class="line-sub doc-intro">拍下證件，系統會讀出車架號碼、日期等，只填入空白的資料，不會改動你已填的{{ forMode('；顧問會再核對','') }}。</text>
-        <view v-for="c in docs[v.id]?.checks || []" :key="c.code" class="doc-check"><text class="pill amber">請核對</text><text class="line-sub">{{ c.text }}</text></view>
-        <view v-for="d in docs[v.id]?.documents || []" :key="d.kind" class="line doc-line">
-          <view class="grow"><text class="line-title">{{ d.label }}</text>
-            <text class="line-sub">{{ d.uploaded ? '已上傳 · ' + (d.uploadedAt || '').slice(0, 10) : d.hint }}</text>
-            <text v-for="f in d.fields.filter(item => item.value)" :key="f.key" class="line-sub num">{{ f.label }}：{{ f.value }}{{ f.status === 'ok' ? '' : '（請核對）' }}</text>
-          </view>
-          <view class="doc-actions"><text v-if="d.uploaded" class="link" @click="viewVehicleDocument(v.id, d.kind, d.mime)">看原件</text><text v-if="!docs[v.id].retired" class="link" @click="uploadDoc(v, d)">{{ uploadingDoc === v.id + ':' + d.kind ? (d.recognizable ? '處理中…' : '上傳中…') : d.uploaded ? '重新上傳' : '上傳' }}</text></view>
-        </view>
-        <view class="ticket-rule" />
-        <text class="line-title">驗車安排</text>
-        <view v-for="i in detail[v.id]?.inspections || []" :key="i.id" class="line"><view class="grow"><text class="line-title">{{ i.jurisdiction ? i.jurisdiction + '驗車 · ' : '' }}{{ i.title }}</text><text class="line-sub num">{{ i.appointment_on || '日期待安排' }}</text></view><text class="pill blue">{{ i.status }}</text></view>
-        <text v-if="!detail[v.id]?.inspections?.length" class="line-sub">暫時沒有驗車安排。</text>
-        <view v-if="detail[v.id]?.inspectionGuidance?.length" class="guidance"><text class="line-sub guidance-title">相關官方規定</text><view v-for="g in detail[v.id].inspectionGuidance" :key="g.label" class="guidance-line" @click="openSource(g.sourceId)"><text class="grow">{{ g.label }}</text><text v-if="g.sourceId" class="link">來源 ›</text></view></view>
-      </view>
-    </view>
-      </view>
-      <view :id="'fold-drivers'" class="list-card row fold-head" @click="toggle('drivers')"><text class="fold-title">司機</text><text class="fold-sum grow">{{ driverSummary }}</text><text class="chev">{{ open.drivers ? '⌃' : '›' }}</text></view>
-      <view v-if="open.drivers" class="fold-body">
-        <view v-if="!summary.drivers?.length" class="card"><text class="line-sub">這個牌照還沒有登記司機；換司機請按上方「有變動？」。</text></view>
-        <view v-if="summary.drivers?.length"><view class="card list"><view v-for="d in summary.drivers" :key="d.id"><view class="line" @click="editDriver(d)"><view class="grow"><text class="line-title">{{ d.name }}</text><text v-if="isPending('driver',d.id)" class="pill amber pending-tag">已修改，待核對</text></view><text class="pill" :class="d.role==='主'?'':'gray'">{{ d.role==='主' ? '主司機' : '副司機' }}</text><text class="link">{{ editingDriverId===d.id ? '收起' : '修改' }}</text></view>
-              <view v-if="editingDriverId===d.id" class="inline-editor">
-                <text class="field-label">姓名</text><input class="field" v-model="driverForm.name" placeholder="司機姓名"/>
-                <text class="field-label">電話</text><input class="field num" v-model="driverForm.phone" placeholder="例如 +852 9123 4567"/>
-                <text class="field-label">香港身份證號碼</text><input class="field num" v-model="driverForm.hkIdNo" placeholder="例如 A123456(7)"/><text class="line-sub">只保存最後 4 位</text>
-                <text class="field-label">回鄉證號碼</text><input class="field num" v-model="driverForm.homeReturnPermitNo" placeholder="按回鄉證填寫"/>
-                <view class="editor-actions"><button class="btn-sm" @click="editingDriverId=''">取消</button><button class="btn-sm solid" :disabled="savingDriver" @click="saveDriver">{{ savingDriver ? '正在儲存…' : '儲存司機資料' }}</button></view>
-              </view></view><text class="line-sub driver-note">司機證件到期會列在到期項目。要更換司機，按上方「有變動？」。</text></view></view>
-      </view>
-      <view :id="'fold-usage'" class="list-card row fold-head" @click="toggle('usage')"><text class="fold-title">出租</text><text class="fold-sum grow">{{ usageSummary }}</text><text class="chev">{{ open.usage ? '⌃' : '›' }}</text></view>
-      <view v-if="open.usage" class="fold-body">
-        <view v-if="!arrangements.length" class="card"><text class="line-sub">{{ usageSummary }}。{{ rentalOptions?.allowed ? '可以把這個牌照出租給別人使用：填好承租人和租金，我們會產生出租協議給你發出。' : rentalOptions || cardSelfManaged ? '' : '出租由顧問記錄。' }}</text></view>
-        <!-- 出租（管理者 2026-10-18 起客戶端寫「出租、租金、承租人」）：客戶自己新增的可按進去處理協議和手續 -->
-        <view v-if="arrangements.length"><view v-for="a in arrangements" :key="a.id" class="card" @click="openRental(a)"><view class="row"><view class="grow"><text class="line-title">{{ a.user.name }}</text><text class="line-sub">{{ a.user.vehiclePlate ? '使用車輛 ' + a.user.vehiclePlate + ' · ' : '' }}{{ a.startsOn }} 起{{ a.endsOn ? ' 至 ' + a.endsOn : '' }}</text></view><text class="pill" :class="rentalTone(a)">{{ a.statusWord }}</text><text v-if="a.source==='client'" class="chev">›</text></view><text class="line-sub">租金 {{ money(a.currency, a.amount) }} / {{ cycleLabel[a.cycle] }} · {{ a.collectionMode==='代收' ? '由我們代收' : '直接付給你' }}</text><template v-if="a.status==='生效'||a.invoices.length"><view class="ticket-rule" /><view v-for="i in a.invoices" :key="i.id" class="fee-row"><text class="num">{{ i.period }}</text><text class="pill" :class="feeTone[i.status]">{{ feeLabel(a, i) }}</text></view><text v-if="!a.invoices.length" class="line-sub">暫時沒有租金記錄</text></template></view></view>
-        <button v-if="rentalOptions?.allowed" class="btn-line rent-button" @click="newRental">新增出租</button>
-        <text v-else-if="rentalOptions?.reason && !arrangements.some(a=>['草擬','待換車','生效'].includes(a.status))" class="line-sub rent-note">{{ rentalOptions.reason }}</text>
-        <!-- 自管客戶的出租租客直接付給他；想由我們代收，走「委託我們辦」（docs/tasks/self-managed-fixes-plan.md 第 11 步） -->
-        <text v-if="cardSelfManaged" class="link rent-note" @click="entrustCollection">想由我們代收租金？交給我們代收 ›</text>
-      </view>
-      <view :id="'fold-holder'" class="list-card row fold-head" @click="toggle('holder')"><text class="fold-title">持牌公司</text><text class="fold-sum grow">{{ summary.holder || '待補充' }}</text><text class="chev">{{ open.holder ? '⌃' : '›' }}</text></view>
-      <view v-if="open.holder" class="fold-body">
-        <view class="card kv">
-          <text class="k">用途</text><text class="v">{{ summary.rental ? '出租：'+summary.rental.renter : summary.usageStatus==='自用' ? '自用' : summary.usageStatus==='暫停使用' ? '空置' : summary.installationStatus==='未上牌' ? '空置（未上牌）' : unsetWord() }}</text>
-          <template v-if="summary.rental"><text class="k">租期</text><text class="v num">{{ (summary.rental.startsOn||'—')+' 至 '+(summary.rental.endsOn||'未定') }}</text></template>
-          <text v-if="summary.indicatorCategory" class="k">指標類別</text><text v-if="summary.indicatorCategory" class="v">{{ summary.indicatorCategory }}</text>
-          <text v-if="summary.port" class="k">口岸</text><text v-if="summary.port" class="v">{{ summary.port }}</text>
-          <text class="k">持牌公司</text><text class="v">{{ summary.holder || '待補充' }}</text>
-          <text class="k">內承單位</text><text class="v">{{ summary.contractor || '待補充' }}</text>
-        </view>
-      </view>
-      <view :id="'fold-plate'" class="list-card row fold-head" @click="toggle('plate')"><text class="fold-title">牌照資料</text><text class="fold-sum grow">{{ plateSummary }}</text><text class="chev">{{ open.plate ? '⌃' : '›' }}</text></view>
+      <view :id="'fold-plate'" class="list-card row fold-head" @click="toggle('plate')"><text class="fold-title">牌照資料</text><text class="fold-sum grow" :class="{ 'fold-sum-due': !!missingMainlandDoc }">{{ plateSummary }}</text><text class="chev">{{ open.plate ? '⌃' : '›' }}</text></view>
       <view v-if="open.plate" class="fold-body">
             <view class="card">
         <view class="plate-pair">
@@ -176,12 +92,168 @@
           <button class="primary save-file" :disabled="savingFile" @click="savePlate(p)">{{ savingFile ? '正在儲存…' : '儲存牌照資料' }}</button>
         </view>
       </view>
+      <view v-if="mainlandPermits.length" class="card list permits">
+        <text class="undated-title">內地備案</text>
+        <view v-for="item in mainlandPermits" :key="item.code" class="line">
+          <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text></view>
+          <picker mode="date" :value="item.dueOn || undefined" @change="item.dueOn ? saveDate(item,$event.detail.value) : fillDate(item,$event.detail.value)"><view class="date-edit"><DueDate v-if="item.dueOn" :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">{{ item.dueOn ? '修改' : '填日期' }}</text></view></picker>
+        </view>
+      </view>
+      <view v-if="!creating && loaded && !boundVehicles.length && p.installation_status !== '未上牌'" class="card">
+        <text class="line-title">內地證件</text>
+        <text class="line-sub">{{ p.local_plate ? '先按港澳車牌 ' + p.local_plate + ' 登記車輛，即可在此上傳內地行駛證與交強險保單。' : '請先在上方「修改牌照資料」填寫港澳車牌，再登記車輛上傳內地行駛證。' }}</text>
+        <button v-if="p.local_plate" class="btn-sm solid register-vehicle" :disabled="registeringVehicle" @click="registerVehicle('plate')">{{ registeringVehicle ? '正在登記…' : '登記這部車' }}</button>
+      </view>
+      <view v-if="!creating && boundVehicles.length">
+        <view v-for="v in boundVehicles" :key="'cn-'+v.id" class="card">
+          <text class="line-title">內地證件</text>
+          <text class="line-sub doc-intro">上傳內地行駛證與交強險相片或 PDF（行駛證相片會自動辨識車架號碼，只填入空白的資料，不會改動你已填的{{ forMode('；顧問會再核對','') }}）。</text>
+          <view v-for="c in mainlandChecks(v.id)" :key="c.code" class="doc-check"><text class="pill amber">請核對</text><text class="line-sub">{{ c.text }}</text></view>
+          <view class="doc-list">
+            <view v-for="d in mainlandDocs(v.id)" :key="d.kind" class="doc-item">
+              <view class="line doc-line">
+                <view class="grow"><text class="line-title">{{ d.label }}</text>
+                  <text class="line-sub">{{ d.uploaded ? '已上傳 · ' + (d.uploadedAt || '').slice(0, 10) : d.hint }}</text>
+                  <text v-for="f in d.fields.filter(item => item.value)" :key="f.key" class="line-sub num">{{ f.label }}：{{ f.value }}{{ f.status === 'ok' ? '' : '（請核對）' }}</text>
+                </view>
+                <text v-if="!d.uploaded && !docs[v.id].retired" class="link doc-upload-link" @click="uploadDoc(v, d)">{{ uploadingDoc === v.id + ':' + d.kind ? (d.recognizable ? '處理中…' : '上傳中…') : '上傳' }}</text>
+              </view>
+              <view v-if="d.uploaded" class="doc-bar">
+                <text class="link" @click="viewVehicleDocument(v.id, d.kind, d.mime)">看原件</text>
+                <text v-if="d.recognizable && !docs[v.id].retired" class="link" @click="editDoc(v, d)">{{ editingDocKey === v.id + ':' + d.kind ? '收起' : '修改內容' }}</text>
+                <text v-if="!docs[v.id].retired" class="link" @click="uploadDoc(v, d)">{{ uploadingDoc === v.id + ':' + d.kind ? (d.recognizable ? '處理中…' : '上傳中…') : '重新上傳' }}</text>
+              </view>
+              <view v-if="editingDocKey === v.id + ':' + d.kind" class="inline-editor">
+                <template v-for="def in editingDocDefs" :key="def.key">
+                  <text class="field-label">{{ def.label }}</text>
+                  <picker v-if="def.type === 'date'" mode="date" :value="docEditForm[def.key] || undefined" @change="docEditForm[def.key] = $event.detail.value"><view class="field picker"><text>{{ docEditForm[def.key] || '選擇日期' }}</text><text class="chev">›</text></view></picker>
+                  <input v-else-if="def.type === 'year'" class="field num" type="number" v-model="docEditForm[def.key]" placeholder="例如 2021"/>
+                  <input v-else class="field" v-model="docEditForm[def.key]" :placeholder="'請輸入' + def.label"/>
+                </template>
+                <view class="editor-actions"><button class="btn-sm" @click="editingDocKey=''">取消</button><button class="btn-sm solid" :disabled="savingDoc" @click="saveDoc(v, d)">{{ savingDoc ? '正在儲存…' : '儲存修正' }}</button></view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+      </view>
+      <view :id="'fold-vehicle'" class="list-card row fold-head" @click="toggle('vehicle')"><text class="fold-title">車輛與證件</text><text class="fold-sum grow" :class="{ 'fold-sum-due': !!missingLocalDoc }">{{ vehicleSummary }}</text><text class="chev">{{ open.vehicle ? '⌃' : '›' }}</text></view>
+      <view v-if="open.vehicle" class="fold-body">
+    <!-- 港澳通行證（封閉道路通行許可證等）：所有客戶自己填；已填的同時列在「到期項目」，照常提醒 -->
+    <view v-if="localPermits.length" class="card list permits">
+      <text class="undated-title">港澳通行證</text>
+      <view v-for="item in localPermits" :key="item.code" class="line">
+        <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text></view>
+        <picker mode="date" :value="item.dueOn || undefined" @change="item.dueOn ? saveDate(item,$event.detail.value) : fillDate(item,$event.detail.value)"><view class="date-edit"><DueDate v-if="item.dueOn" :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">{{ item.dueOn ? '修改' : '填日期' }}</text></view></picker>
+      </view>
+    </view>
+    <view v-if="!creating && loaded && plates[0] && !boundVehicles.length && plates[0].installation_status === '未上牌'">
+      <view class="card">
+        <text class="line-title">尚未上牌</text>
+        <text class="line-sub">這個牌照目前標示為「未上牌」；上牌後到「牌照資料」改為已上牌並填寫港澳車牌，即可登記車輛並上傳港澳及內地證件。</text>
+        <button class="btn-sm register-vehicle" @click="goEditPlate">前往牌照資料 ›</button>
+      </view>
+    </view>
+    <view v-if="!creating && loaded && plates[0] && !boundVehicles.length && plates[0].installation_status !== '未上牌'">
+      <view class="card">
+        <text class="line-title">尚未登記車輛</text>
+        <text class="line-sub">{{ plates[0].local_plate ? '按港澳車牌 ' + plates[0].local_plate + ' 登記這部車，之後可上傳' + (plates[0].route === '粵澳' ? '澳門車輛登記文件' : '香港車輛牌照') + '、保險單與內地行駛證，系統會讀出車架號碼和日期。' : '請先到「牌照資料」填寫港澳車牌，再登記車輛並上傳證件。' }}</text>
+        <button v-if="plates[0].local_plate" class="btn-sm solid register-vehicle" :disabled="registeringVehicle" @click="registerVehicle('vehicle')">{{ registeringVehicle ? '正在登記…' : '登記這部車' }}</button>
+        <button v-else class="btn-sm register-vehicle" @click="goEditPlate">前往牌照資料 ›</button>
+      </view>
+    </view>
+    <view v-if="!creating && boundVehicles.length">
+      <view v-for="v in boundVehicles" :key="v.id" class="card">
+        <view class="row"><PlateChip :plate="v.plate" :region="v.origin==='內地'?'內地':v.origin==='澳門'?'澳門':'香港'" /><text class="pill gray">{{ v.type }}</text></view>
+        <view class="kv facts"><text class="k">車型</text><text class="v">{{ [v.brand,v.model].filter(Boolean).join(' ') || '待補充' }}</text><text class="k">類別</text><text class="v">{{ v.route }} · {{ v.origin }}車</text><template v-if="v.manufactured_year"><text class="k">製造年份</text><text class="v num">{{ v.manufactured_year }}</text></template></view>
+        <text v-if="isPending('vehicle',v.id)" class="pill amber pending-tag">已修改，待核對</text>
+        <view class="ticket-rule" />
+        <text class="line-title">{{ v.origin === '澳門' ? '澳門車輛證件' : '香港車輛證件' }}</text>
+        <text class="line-sub doc-intro">上傳證件相片或 PDF（相片會自動辨識車架號碼與日期，只填入空白的資料，不會改動你已填的{{ forMode('；顧問會再核對','') }}）；內地行駛證與交強險請在「牌照資料」上傳。</text>
+        <view v-for="c in localChecks(v.id)" :key="c.code" class="doc-check"><text class="pill amber">請核對</text><text class="line-sub">{{ c.text }}</text></view>
+        <view class="doc-list">
+          <view v-for="d in localDocs(v.id)" :key="d.kind" class="doc-item">
+            <view class="line doc-line">
+              <view class="grow"><text class="line-title">{{ d.label }}</text>
+                <text class="line-sub">{{ d.uploaded ? '已上傳 · ' + (d.uploadedAt || '').slice(0, 10) : d.hint }}</text>
+                <text v-for="f in d.fields.filter(item => item.value)" :key="f.key" class="line-sub num">{{ f.label }}：{{ f.value }}{{ f.status === 'ok' ? '' : '（請核對）' }}</text>
+              </view>
+              <text v-if="!d.uploaded && !docs[v.id].retired" class="link doc-upload-link" @click="uploadDoc(v, d)">{{ uploadingDoc === v.id + ':' + d.kind ? (d.recognizable ? '處理中…' : '上傳中…') : '上傳' }}</text>
+            </view>
+            <view v-if="d.uploaded" class="doc-bar">
+              <text class="link" @click="viewVehicleDocument(v.id, d.kind, d.mime)">看原件</text>
+              <text v-if="d.recognizable && !docs[v.id].retired" class="link" @click="editDoc(v, d)">{{ editingDocKey === v.id + ':' + d.kind ? '收起' : '修改內容' }}</text>
+              <text v-if="!docs[v.id].retired" class="link" @click="uploadDoc(v, d)">{{ uploadingDoc === v.id + ':' + d.kind ? (d.recognizable ? '處理中…' : '上傳中…') : '重新上傳' }}</text>
+            </view>
+            <view v-if="editingDocKey === v.id + ':' + d.kind" class="inline-editor">
+              <template v-for="def in editingDocDefs" :key="def.key">
+                <text class="field-label">{{ def.label }}</text>
+                <picker v-if="def.type === 'date'" mode="date" :value="docEditForm[def.key] || undefined" @change="docEditForm[def.key] = $event.detail.value"><view class="field picker"><text>{{ docEditForm[def.key] || '選擇日期' }}</text><text class="chev">›</text></view></picker>
+                <input v-else-if="def.type === 'year'" class="field num" type="number" v-model="docEditForm[def.key]" placeholder="例如 2021"/>
+                <input v-else class="field" v-model="docEditForm[def.key]" :placeholder="'請輸入' + def.label"/>
+              </template>
+              <view class="editor-actions"><button class="btn-sm" @click="editingDocKey=''">取消</button><button class="btn-sm solid" :disabled="savingDoc" @click="saveDoc(v, d)">{{ savingDoc ? '正在儲存…' : '儲存修正' }}</button></view>
+            </view>
+          </view>
+        </view>
+        <view class="more" @click="editVehicle(v)">{{ editingVehicleId===v.id ? '收起車輛修改' : '修改車輛資料 ›' }}</view>
+        <view v-if="editingVehicleId===v.id" class="inline-editor">
+          <text class="field-label">車牌</text><input class="field num" v-model="vehicleForm.plate" placeholder="車牌號碼"/>
+          <text class="field-label">品牌</text><input class="field" v-model="vehicleForm.brand" placeholder="例如 Toyota"/>
+          <text class="field-label">型號</text><input class="field" v-model="vehicleForm.model" placeholder="例如 Alphard"/>
+          <text class="field-label">車架號碼</text><input class="field num" v-model="vehicleForm.vin" placeholder="按行車證填寫"/>
+          <text class="field-label">製造年份</text><input class="field num" type="number" v-model="vehicleForm.manufacturedYear" placeholder="例如 2021"/>
+          <text class="field-label">首次登記日期</text><picker mode="date" :value="vehicleForm.firstRegisteredOn" @change="vehicleForm.firstRegisteredOn=$event.detail.value"><view class="field picker"><text>{{ vehicleForm.firstRegisteredOn || '選擇日期' }}</text><text class="chev">›</text></view></picker>
+          <view class="editor-actions"><button class="btn-sm" @click="editingVehicleId=''">取消</button><button class="btn-sm solid" :disabled="savingVehicle" @click="saveVehicle(v)">{{ savingVehicle ? '正在儲存…' : '儲存車輛資料' }}</button></view>
+        </view>
+        <view class="ticket-rule" />
+        <text class="line-title">驗車安排</text>
+        <view v-for="i in detail[v.id]?.inspections || []" :key="i.id" class="line"><view class="grow"><text class="line-title">{{ i.jurisdiction ? i.jurisdiction + '驗車 · ' : '' }}{{ i.title }}</text><text class="line-sub num">{{ i.appointment_on || '日期待安排' }}</text></view><text class="pill blue">{{ i.status }}</text></view>
+        <text v-if="!detail[v.id]?.inspections?.length" class="line-sub">暫時沒有驗車安排。</text>
+        <view v-if="detail[v.id]?.inspectionGuidance?.length" class="guidance"><text class="line-sub guidance-title">相關官方規定</text><view v-for="g in detail[v.id].inspectionGuidance" :key="g.label" class="guidance-line" @click="openSource(g.sourceId)"><text class="grow">{{ g.label }}</text><text v-if="g.sourceId" class="link">來源 ›</text></view></view>
+      </view>
+    </view>
+      </view>
+      <view :id="'fold-drivers'" class="list-card row fold-head" @click="toggle('drivers')"><text class="fold-title">司機</text><text class="fold-sum grow">{{ driverSummary }}</text><text class="chev">{{ open.drivers ? '⌃' : '›' }}</text></view>
+      <view v-if="open.drivers" class="fold-body">
+        <view v-if="!summary.drivers?.length" class="card"><text class="line-sub">這個牌照還沒有登記司機；換司機請按上方「有變動？」。</text></view>
+        <view v-if="summary.drivers?.length"><view class="card list"><view v-for="d in summary.drivers" :key="d.id"><view class="line" @click="editDriver(d)"><view class="grow"><text class="line-title">{{ d.name }}</text><text v-if="isPending('driver',d.id)" class="pill amber pending-tag">已修改，待核對</text></view><text class="pill" :class="d.role==='主'?'':'gray'">{{ d.role==='主' ? '主司機' : '副司機' }}</text><text class="link">{{ editingDriverId===d.id ? '收起' : '修改' }}</text></view>
+              <view v-if="editingDriverId===d.id" class="inline-editor">
+                <text class="field-label">姓名</text><input class="field" v-model="driverForm.name" placeholder="司機姓名"/>
+                <text class="field-label">電話</text><input class="field num" v-model="driverForm.phone" placeholder="例如 +852 9123 4567"/>
+                <text class="field-label">香港身份證號碼</text><input class="field num" v-model="driverForm.hkIdNo" placeholder="例如 A123456(7)"/><text class="line-sub">只保存最後 4 位</text>
+                <text class="field-label">回鄉證號碼</text><input class="field num" v-model="driverForm.homeReturnPermitNo" placeholder="按回鄉證填寫"/>
+                <view class="editor-actions"><button class="btn-sm" @click="editingDriverId=''">取消</button><button class="btn-sm solid" :disabled="savingDriver" @click="saveDriver">{{ savingDriver ? '正在儲存…' : '儲存司機資料' }}</button></view>
+              </view></view><text class="line-sub driver-note">司機證件到期會列在到期項目。要更換司機，按上方「有變動？」。</text></view></view>
+      </view>
+      <text class="section-title other-title">營運與服務</text>
+      <view :id="'fold-usage'" class="list-card row fold-head" @click="toggle('usage')"><text class="fold-title">出租</text><text class="fold-sum grow">{{ usageSummary }}</text><text class="chev">{{ open.usage ? '⌃' : '›' }}</text></view>
+      <view v-if="open.usage" class="fold-body">
+        <view v-if="!arrangements.length" class="card"><text class="line-sub">{{ usageSummary }}。{{ rentalOptions?.allowed ? '可以把這個牌照出租給別人使用：填好承租人和租金，我們會產生出租協議給你發出。' : rentalOptions || cardSelfManaged ? '' : '出租由顧問記錄。' }}</text></view>
+        <!-- 出租（管理者 2026-10-18 起客戶端寫「出租、租金、承租人」）：客戶自己新增的可按進去處理協議和手續 -->
+        <view v-if="arrangements.length"><view v-for="a in arrangements" :key="a.id" class="card" @click="openRental(a)"><view class="row"><view class="grow"><text class="line-title">{{ a.user.name }}</text><text class="line-sub">{{ a.user.vehiclePlate ? '使用車輛 ' + a.user.vehiclePlate + ' · ' : '' }}{{ a.startsOn }} 起{{ a.endsOn ? ' 至 ' + a.endsOn : '' }}</text></view><text class="pill" :class="rentalTone(a)">{{ a.statusWord }}</text><text v-if="a.source==='client'" class="chev">›</text></view><text class="line-sub">租金 {{ money(a.currency, a.amount) }} / {{ cycleLabel[a.cycle] }} · {{ a.collectionMode==='代收' ? '由我們代收' : '直接付給你' }}</text><template v-if="a.status==='生效'||a.invoices.length"><view class="ticket-rule" /><view v-for="i in a.invoices" :key="i.id" class="fee-row"><text class="num">{{ i.period }}</text><text class="pill" :class="feeTone[i.status]">{{ feeLabel(a, i) }}</text></view><text v-if="!a.invoices.length" class="line-sub">暫時沒有租金記錄</text></template></view></view>
+        <button v-if="rentalOptions?.allowed" class="btn-line rent-button" @click="newRental">新增出租</button>
+        <text v-else-if="rentalOptions?.reason && !arrangements.some(a=>['草擬','待換車','生效'].includes(a.status))" class="line-sub rent-note">{{ rentalOptions.reason }}</text>
+        <!-- 自管客戶的出租租客直接付給他；想由我們代收，走「委託我們辦」（docs/tasks/self-managed-fixes-plan.md 第 11 步） -->
+        <text v-if="cardSelfManaged" class="link rent-note" @click="entrustCollection">想由我們代收租金？交給我們代收 ›</text>
+      </view>
+      <view :id="'fold-holder'" class="list-card row fold-head" @click="toggle('holder')"><text class="fold-title">持牌公司</text><text class="fold-sum grow">{{ summary.holder || '待補充' }}</text><text class="chev">{{ open.holder ? '⌃' : '›' }}</text></view>
+      <view v-if="open.holder" class="fold-body">
+        <view class="card kv">
+          <text class="k">用途</text><text class="v">{{ summary.rental ? '出租：'+summary.rental.renter : summary.usageStatus==='自用' ? '自用' : summary.usageStatus==='暫停使用' ? '空置' : summary.installationStatus==='未上牌' ? '空置（未上牌）' : unsetWord() }}</text>
+          <template v-if="summary.rental"><text class="k">租期</text><text class="v num">{{ (summary.rental.startsOn||'—')+' 至 '+(summary.rental.endsOn||'未定') }}</text></template>
+          <text v-if="summary.indicatorCategory" class="k">指標類別</text><text v-if="summary.indicatorCategory" class="v">{{ summary.indicatorCategory }}</text>
+          <text v-if="summary.port" class="k">口岸</text><text v-if="summary.port" class="v">{{ summary.port }}</text>
+          <text class="k">持牌公司</text><text class="v">{{ summary.holder || '待補充' }}</text>
+          <text class="k">內承單位</text><text class="v">{{ summary.contractor || '待補充' }}</text>
+        </view>
       </view>
       <view :id="'fold-requests'" class="list-card row fold-head" @click="toggle('requests')"><text class="fold-title">辦理記錄</text><text class="fold-sum grow">{{ summary.requests?.length ? summary.requests.length + ' 項' : '沒有' }}</text><text class="chev">{{ open.requests ? '⌃' : '›' }}</text></view>
       <view v-if="open.requests" class="fold-body">
         <view v-if="!summary.requests?.length" class="card"><text class="line-sub">這個牌照還沒有辦理記錄。</text></view>
         <view v-if="summary.requests?.length"><view class="card list"><view v-for="r in summary.requests" :key="r.id" class="line" @click="openRequest(r.id)"><view class="grow"><view class="row"><text class="line-title grow">{{ r.title }}</text><text class="pill" :class="requestTone(r.status)">{{ r.status }}</text></view><text class="line-sub">{{ clientStage(r.stage) }}</text></view><text class="chev">›</text></view></view></view>
       </view>
+      <view v-if="!cardSelfManaged" class="list-card row fold-head" @click="openScope(p.id)"><text class="fold-title">委託內容</text><text class="fold-sum grow">哪些事由我們負責</text><text class="chev">›</text></view>
       </view>
     </view>
     <text v-if="!creating && summary.id && !plates[0]?.stopped_on" class="link stop-link" @click="openSelf('stop_renewal')">不再續期這個牌照 ›</text>
@@ -220,6 +292,14 @@ const healthLabel={ok:'正常',due:'快到期',overdue:'已逾期',pending:noDat
 // 90 天過關有自己的卡片，不在到期清單重複
 const deadlineList=computed(()=>(summary.value.deadlines||[]).filter(item=>!(summary.value.crossing?.enabled&&item.name==='90 天過關')))
 const vehiclePermits=computed(()=>summary.value.vehiclePermits||[])
+const cnPermitCodes=new Set(['customs_filing','new_card_filing'])
+const localPermits=computed(()=>vehiclePermits.value.filter(item=>!cnPermitCodes.has(item.code)))
+const mainlandPermits=computed(()=>vehiclePermits.value.filter(item=>cnPermitCodes.has(item.code)))
+const cnDocKinds=new Set(['cn_licence','cn_licence_back','cn_ctpl'])
+const localDocs=id=>(docs.value[id]?.documents||[]).filter(d=>!cnDocKinds.has(d.kind))
+const mainlandDocs=id=>(docs.value[id]?.documents||[]).filter(d=>cnDocKinds.has(d.kind))
+const localChecks=id=>(docs.value[id]?.checks||[]).filter(c=>c.code!=='mainland_plate_mismatch')
+const mainlandChecks=id=>(docs.value[id]?.checks||[]).filter(c=>c.code==='vin_mismatch'||c.code==='mainland_plate_mismatch')
 // 通行證與備案在「車輛與證件」填，不重複列在「還沒有填日期」
 const undatedList=computed(()=>(summary.value.undated||[]).filter(item=>!(item.ownerType==='plate'&&vehiclePermits.value.some(permit=>permit.code===item.code))))
 const shownDeadlines=computed(()=>allDeadlines.value?deadlineList.value:deadlineList.value.slice(0,5))
@@ -271,9 +351,12 @@ function editDriver(d){if(editingDriverId.value===d.id){editingDriverId.value=''
 async function saveDriver(){if(savingDriver.value)return;savingDriver.value=true;try{await api('/my/drivers/'+editingDriverId.value,'PATCH',driverForm.value);editingDriverId.value='';const [mine,list]=await Promise.all([api('/my/plates/'+plateId),api('/my/drivers')]);summary.value=mine;drivers.value=list;loadPending();uni.showToast({title:forMode('已更新，顧問會再核對','已更新'),icon:'none'})}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{savingDriver.value=false}}
 // 從批文卡建檔的牌照沒有車輛記錄：按港澳車牌登記並綁定，然後即可上傳證件
 const registeringVehicle=ref(false)
-async function registerVehicle(){if(registeringVehicle.value)return;registeringVehicle.value=true;try{const r=await api('/plate-assets/'+plateId+'/vehicle','POST');uni.showToast({title:'已登記車輛 '+r.vehicle.plate+'，請上傳證件',icon:'none'});await load()}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{registeringVehicle.value=false}}
-// 車輛證件：上傳後系統辨識並填入空白資料，回傳最新的車輛與證件清單
-const docs=ref({}),uploadingDoc=ref('')
+function goEditPlate(){showEdit.value=true;openFold('plate')}
+async function registerVehicle(keepFold='vehicle'){if(registeringVehicle.value)return;registeringVehicle.value=true;try{const r=await api('/plate-assets/'+plateId+'/vehicle','POST');uni.showToast({title:'已登記車輛 '+r.vehicle.plate+'，請上傳證件',icon:'none'});await load();open.value={...open.value,[keepFold]:true}}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{registeringVehicle.value=false}}
+// 車輛證件：上傳後系統辨識並填入空白資料，回傳最新的車輛與證件清單；可手動修正可辨識證件的欄位
+const docs=ref({}),uploadingDoc=ref(''),editingDocKey=ref(''),editingDocDefs=ref([]),docEditForm=ref({}),savingDoc=ref(false)
+function editDoc(v,d){const key=v.id+':'+d.kind;if(editingDocKey.value===key){editingDocKey.value='';return}const map=Object.fromEntries((d.fields||[]).map(f=>[f.key,f.value||'']));const defs=d.fieldDefs?.length?d.fieldDefs:(d.fields||[]).map(f=>({key:f.key,label:f.label,type:'text'}));editingDocDefs.value=defs;docEditForm.value=Object.fromEntries(defs.map(def=>[def.key,map[def.key]||'']));editingDocKey.value=key}
+async function saveDoc(v,d){if(savingDoc.value)return;savingDoc.value=true;try{const r=await api('/vehicles/'+v.id+'/documents/'+d.kind,'PATCH',{fields:docEditForm.value});docs.value={...docs.value,[v.id]:{vehicleId:r.vehicleId,retired:r.retired,documents:r.documents,checks:r.checks}};if(r.vehicle)vehicles.value=vehicles.value.map(item=>item.id===v.id?r.vehicle:item);editingDocKey.value='';if(r.applied?.length){summary.value=await api('/my/plates/'+plateId);loadPending()}uni.showToast({title:r.applied?.length?'已修正，並更新'+r.applied.map(a=>a.label).join('、'):forMode('已修正，顧問會再核對','已修正'),icon:'none'})}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{savingDoc.value=false}}
 async function loadDocs(list){const entries=await Promise.all(list.map(v=>api('/vehicles/'+v.id+'/documents').then(r=>[v.id,r]).catch(()=>[v.id,null])));docs.value={...docs.value,...Object.fromEntries(entries.filter(([,r])=>r))}}
 function pickOne(){return new Promise((resolve,reject)=>pickImage({count:1,sizeType:['compressed'],sourceType:['camera','album'],success:resolve,fail:e=>/cancel/.test(e.errMsg||'')?resolve(null):reject(new Error('未能選擇相片'))}))}
 async function uploadDoc(v,d){if(uploadingDoc.value)return;const mode=await choose('上傳甚麼文件？',['拍照或選相片','選擇 PDF 文件']);if(mode<0)return;try{let data='';if(mode===1){const picked=await pickPdf();const file=picked[0];if(!file)return;if(file.size&&file.size>MAX_UPLOAD)throw new Error('PDF 文件不可超過 5 MB');uploadingDoc.value=v.id+':'+d.kind;data='data:application/pdf;base64,'+await readBase64(file.path)}else{const picked=await pickOne();if(!picked)return;uploadingDoc.value=v.id+':'+d.kind;data=(await cardPhoto(picked)).data}const r=await api('/vehicles/'+v.id+'/documents/'+d.kind,'POST',{image:data});docs.value={...docs.value,[v.id]:{vehicleId:r.vehicleId,retired:r.retired,documents:r.documents,checks:r.checks}};if(r.vehicle)vehicles.value=vehicles.value.map(item=>item.id===v.id?r.vehicle:item);if(r.applied?.length){summary.value=await api('/my/plates/'+plateId);loadPending()}uni.showToast({title:r.mime==='application/pdf'?'PDF 原件已上傳':!d.recognizable?'已上傳':r.recognitionFailed?'已上傳，未能辨識，請手動填寫':r.applied?.length?'已讀出並填入'+r.applied.map(a=>a.label).join('、'):'已上傳，請對照核對',icon:'none'})}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{uploadingDoc.value=''}}
@@ -302,12 +385,14 @@ const clientTodoCount=computed(()=>(summary.value.deadlines||[]).filter(i=>['due
 const levelWord={overdue:'已逾期',due:'快到期'}
 const deadlineSummary=computed(()=>{const list=deadlineList.value,gap=undatedList.value.length?undatedList.value.length+' 項未填日期':'';if(!list.length)return gap||(summary.value.health==='pending'?(cardSelfManaged?'未填到期日':'整理中'):'半年內沒有');const urgent=list.filter(i=>['overdue','due'].includes(i.level));return list.length+' 項'+(urgent.length?' · '+urgent.length+' 項'+levelWord[urgent.some(i=>i.level==='overdue')?'overdue':'due']:'')+(gap?' · '+gap:'')})
 const crossingSummary=computed(()=>{const c=summary.value.crossing;return !c?.enabled?'未開啟':c.lastCrossedOn?'上次 '+c.lastCrossedOn:'未記錄過關日期'})
-const vehicleSummary=computed(()=>{const v=boundVehicles.value[0],gap=vehiclePermits.value.filter(item=>!item.dueOn).length,gapText=gap?' · '+gap+' 項未填日期':'';if(!v)return '尚未登記車輛'+gapText;const list=docs.value[v.id]?.documents||[];return v.plate+gapText+(list.length?' · 證件 '+list.filter(d=>d.uploaded).length+'/'+list.length+' 已上傳':'')})
+const missingLocalDoc=computed(()=>{const v=boundVehicles.value[0];if(!v||docs.value[v.id]?.retired)return null;return localDocs(v.id).find(d=>d.primary&&!d.uploaded&&d.label)||null})
+const missingMainlandDoc=computed(()=>{const v=boundVehicles.value[0];if(!v||docs.value[v.id]?.retired)return null;return mainlandDocs(v.id).find(d=>d.primary&&!d.uploaded&&d.label)||null})
+const vehicleSummary=computed(()=>{const v=boundVehicles.value[0],gap=localPermits.value.filter(item=>!item.dueOn).length,gapText=gap?' · '+gap+' 項未填日期':'';if(!v)return '尚未登記車輛'+gapText;const missing=missingLocalDoc.value;if(missing)return '缺'+missing.label+gapText;const list=localDocs(v.id);return v.plate+gapText+(list.length?' · 證件 '+list.filter(d=>d.uploaded).length+'/'+list.length+' 已上傳':'')})
 const driverSummary=computed(()=>{const list=summary.value.drivers||[];if(!list.length)return '未登記';const main=list.find(d=>d.role==='主')||list[0];return main.name+'（'+(main.role==='主'?'主':'副')+'）'+(list.length>1?' 等 '+list.length+' 人':'')})
 // 有出租時，摘要加狀態或最近一期租金的收款狀態
 const paidWord=a=>{const list=a?.invoices||[];if(list.some(i=>i.status==='逾期'))return '有逾期未收';const last=[...list].sort((x,y)=>String(y.period).localeCompare(String(x.period)))[0];return !last?'未有租金記錄':last.status==='已收'?'已收':last.status==='部分收'?'部分收到':'未到期'}
 const usageSummary=computed(()=>{const s=summary.value,active=arrangements.value.find(a=>a.status==='生效')||arrangements.value[0];if(active)return active.user.name+' · '+(active.status==='生效'?paidWord(active):active.statusWord);return s.rental?'出租：'+s.rental.renter:s.usageStatus==='自用'?'自用':s.usageStatus==='暫停使用'?'空置':s.installationStatus==='未上牌'?'空置（未上牌）':unsetWord()})
-const plateSummary=computed(()=>{const p=plates.value[0];return p?(p.installation_status==='待核對'?unsetWord():p.installation_status)+' · '+boundVehicle(p):''})
+const plateSummary=computed(()=>{const p=plates.value[0];if(!p)return '';const gap=mainlandPermits.value.filter(item=>!item.dueOn).length,gapText=gap?' · '+gap+' 項未填日期':'';const missing=missingMainlandDoc.value;if(missing)return '缺'+missing.label+gapText;const v=boundVehicles.value[0];const car=gap?(v?.plate||'未綁定'):boundVehicle(p);return (p.installation_status==='待核對'?unsetWord():p.installation_status)+' · '+car+gapText})
 // 下一件要做的事：先逾期、再快到期（你自理的事項、90 天過關），然後是車輛登記和必要證件
 const nextBusy=ref(false)
 const nextStep=computed(()=>{
@@ -353,8 +438,8 @@ import StampMark from '../../components/StampMark.vue'
 </script>
 <style scoped>
 .head-card{display:block;margin:-8px 0 12px}.next-card{margin-top:4px}.next-kicker{display:block;margin-bottom:4px;color:var(--ink-3);font-size:var(--fs-meta);font-weight:700}.next-button{margin-top:12px}.change-button{width:100%;margin-top:12px}.other-title{display:block;margin-top:24px}
-.fold-head{align-items:center;gap:12px}.fold-title{flex:none;font-size:var(--fs-h);font-weight:700;color:var(--ink)}.fold-sum{text-align:right;color:var(--ink-2);font-size:var(--fs-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fold-body{margin:-4px 0 12px}
-.register-vehicle{margin-top:12px}.doc-intro{margin-bottom:4px}.doc-check{display:flex;align-items:flex-start;gap:8px;padding:8px 0}.doc-line{align-items:flex-start}.doc-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.fold-head{align-items:center;gap:12px}.fold-title{flex:none;font-size:var(--fs-h);font-weight:700;color:var(--ink)}.fold-sum{text-align:right;color:var(--ink-2);font-size:var(--fs-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fold-sum-due{color:var(--due);font-weight:600}.fold-body{margin:-4px 0 12px}
+.register-vehicle{margin-top:12px}.doc-intro{margin-bottom:4px}.doc-check{display:flex;align-items:flex-start;gap:8px;padding:8px 0}.doc-item{padding:12px 0;border-bottom:1px solid var(--rule)}.doc-item:last-child{border-bottom:0}.doc-item .doc-line{align-items:flex-start;padding:0;border-bottom:0}.doc-upload-link{flex:none;padding:2px 0}.doc-bar{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px}
 .head{margin-bottom:16px}.head-plates{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.head-sub{margin-top:8px}
 .actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:4px}.action{width:auto;padding:0 4px}
 .list{padding:4px 16px}

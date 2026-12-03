@@ -12,4 +12,17 @@
 - [交互與跨端資料驗收](docs/interaction-qa.md)
 - [項目需求與流程](docs/PRD.md)
 
+## 本機開發固定登入帳密（僅限本機，切勿用於正式環境）
+
+首次啟動或既有本機資料庫缺少測試帳號時，執行一次即可建立／重設以下固定帳密（不清空既有資料）：
+
+```bash
+cd api && npm run dev-accounts
+```
+
+| 端點 | 本機網址 | 登入介面 | 固定帳號 | 固定密碼 |
+| --- | --- | --- | --- | --- |
+| 管理端 | `http://localhost:5174` | `POST /api/admin/login`（`username`） | `admin` | `AdminDemo123!` |
+| 客戶端（H5／App） | `http://localhost:5173` | `POST /api/login`（`email`） | `customer@demo.local` | `CustomerDemo123!` |
+
 官方資料核對日期：2026-10-15。正式使用前應再次核對主管部門頁面及表格。

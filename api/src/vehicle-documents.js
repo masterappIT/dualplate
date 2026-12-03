@@ -81,25 +81,31 @@ function documentsView(vehicle) {
   }
 }
 
-// 只填空白欄；香港車輛牌照有效期：沒有記錄時填入，已有記錄而新讀出的日期較遲且清楚（ok）時更新。
-function applyRecognized({ vehicle, kind, recognized, user }) {
+// 只填空白欄（或手動修正時若車輛欄位正好仍是此證件先前的舊值，一併更正）；香港車輛牌照有效期：沒有記錄時填入，已有記錄而新讀出的日期較遲且清楚（ok）或等於舊值時更新。
+function applyRecognized({ vehicle, kind, recognized, user, previousFields = null }) {
   const applied = [], changes = []
   for (const key of fillable[kind] || []) {
     const status = recognized.fieldStatus[key]
     if (!status || status.status === 'failed' || !status.value) continue
     const [column, label] = vehicleColumns[key]
-    if (vehicle[column] !== null && vehicle[column] !== undefined && String(vehicle[column]).trim() !== '') continue
+    const current = vehicle[column]
+    const hasCurrent = current !== null && current !== undefined && String(current).trim() !== ''
+    const prevValue = previousFields?.[key] ? String(previousFields[key]).trim() : ''
+    const matchesPrev = hasCurrent && prevValue && sameText(current) === sameText(prevValue)
+    if (hasCurrent && (!matchesPrev || sameText(current) === sameText(status.value))) continue
     const value = column === 'manufactured_year' ? Number(status.value) : status.value
     db.prepare(`UPDATE vehicles SET ${column}=? WHERE id=?`).run(value, vehicle.id)
     applied.push({ field: key, label, value: String(status.value) })
-    changes.push({ field: key, label, before: vehicle[column], after: String(status.value), isDate: column === 'first_registered_on' })
+    changes.push({ field: key, label, before: current, after: String(status.value), isDate: column === 'first_registered_on' })
   }
   const expiry = kind === 'hk_licence' ? recognized.fieldStatus.expiresOn : null
   if (expiry?.value && expiry.status !== 'failed') {
     const rule = one("SELECT * FROM rules WHERE tenant_id=? AND code='hk_licence' AND scope='vehicle' AND method='expiry' AND active=1", vehicle.tenant_id)
     const decoded = rule && { ...rule, match: JSON.parse(rule.match_json || '{}') }
     const current = one("SELECT expires_on FROM tracked_items WHERE tenant_id=? AND owner_type='vehicle' AND owner_id=? AND code='hk_licence'", vehicle.tenant_id, vehicle.id)?.expires_on || ''
-    if (decoded && ruleMatches(decoded, vehicleFacts(vehicle)) && (!current || (expiry.status === 'ok' && expiry.value > current))) {
+    const prevExpiry = previousFields?.expiresOn ? String(previousFields.expiresOn).trim() : ''
+    const canUpdateExpiry = !current || (expiry.status === 'ok' && expiry.value > current) || (prevExpiry && current === prevExpiry && expiry.value !== current)
+    if (decoded && ruleMatches(decoded, vehicleFacts(vehicle)) && canUpdateExpiry) {
       db.prepare('INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,notes,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code) DO UPDATE SET expires_on=excluded.expires_on,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(vehicle.tenant_id, 'vehicle', vehicle.id, 'hk_licence', expiry.value, '', user.id, now())
       applied.push({ field: 'date:hk_licence', label: rule.name, value: expiry.value })
       changes.push({ field: 'date:hk_licence', label: rule.name, before: current, after: expiry.value, isDate: true })
@@ -181,6 +187,7 @@ export async function vehicleDocumentRoutes(req, res, url, user, { json, fail, p
     if (!isObject(body) || !isObject(body.fields)) return fail(res, 400, '請提供要修改的欄位'), true
     const specs = documentFields[code] || []
     const stored = parseFields(row)
+    const previousFields = Object.fromEntries(specs.map(spec => [spec.key, stored.fields?.[spec.key] || stored.fieldStatus?.[spec.key]?.value || '']))
     const nextFields = {}, nextStatus = {}
     const maxYear = new Date().getFullYear() + 1
     for (const spec of specs) {
@@ -192,11 +199,11 @@ export async function vehicleDocumentRoutes(req, res, url, user, { json, fail, p
         if (val && DATE_FIELD_KEYS.has(spec.key) && !isValidIsoDate(val)) return fail(res, 400, `${fieldLabels[spec.key] || spec.key}須為有效的 YYYY-MM-DD 日期`), true
         if (val && spec.key === 'manufacturedYear' && (!/^\d{4}$/.test(val) || Number(val) < 1950 || Number(val) > maxYear)) return fail(res, 400, '製造年份格式不正確'), true
         nextFields[spec.key] = val
-        nextStatus[spec.key] = val ? { value: val, status: 'ok', confidence: 100, manual: true } : { value: '', status: 'failed', confidence: 0, manual: true }
+        nextStatus[spec.key] = val ? { value: val, status: 'ok', confidence: 100, manual: true } : { value: '', status: 'empty', confidence: 0, manual: true }
       } else {
         const prev = stored.fieldStatus?.[spec.key]
         nextFields[spec.key] = stored.fields?.[spec.key] || prev?.value || ''
-        nextStatus[spec.key] = prev || { value: '', status: 'failed', confidence: 0 }
+        nextStatus[spec.key] = prev || { value: '', status: 'empty', confidence: 0 }
       }
     }
     const nextRecognized = { fields: nextFields, fieldStatus: nextStatus }
@@ -205,7 +212,7 @@ export async function vehicleDocumentRoutes(req, res, url, user, { json, fail, p
     try {
       const fresh = { ...one('SELECT * FROM vehicles WHERE id=?', vehicle.id), tenant_id: vehicle.tenant_id }
       db.prepare('UPDATE vehicle_documents SET fields_json=? WHERE vehicle_id=? AND kind=?').run(JSON.stringify(nextRecognized), vehicle.id, code)
-      applied = applyRecognized({ vehicle: fresh, kind: code, recognized: nextRecognized, user })
+      applied = applyRecognized({ vehicle: fresh, kind: code, recognized: nextRecognized, user, previousFields })
       db.exec('COMMIT')
     } catch (error) { db.exec('ROLLBACK'); throw error }
     const updated = one('SELECT * FROM vehicles WHERE id=?', vehicle.id)

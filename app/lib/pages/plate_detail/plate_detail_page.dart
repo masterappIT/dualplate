@@ -62,10 +62,11 @@ class PlateDetailPageState extends State<PlateDetailPage> {
   Object? rentalOptions;
   // 計劃第七節決定（2026-11-22）：開關和「今天已過關」各自的送出中狀態（現有 App 共用 crossingBusy）
   bool reminderBusy = false, crossingBusy = false, justCrossed = false, loaded = false, cardBack = false, allDeadlines = false;
-  bool showEdit = false, savingFile = false, savingDriver = false, savingVehicle = false, registeringVehicle = false, nextBusy = false;
+  bool showEdit = false, savingFile = false, savingDriver = false, savingVehicle = false, savingDoc = false, registeringVehicle = false, nextBusy = false;
   Map<String, dynamic> fieldStatus = {};
-  String editingCardId = '', editingDriverId = '', editingVehicleId = '', uploadingDoc = '';
-  Map<String, dynamic> cardDraft = {}, plateForm = {}, driverForm = {}, vehicleForm = {};
+  String editingCardId = '', editingDriverId = '', editingVehicleId = '', uploadingDoc = '', editingDocKey = '';
+  List<dynamic> editingDocDefs = [];
+  Map<String, dynamic> cardDraft = {}, plateForm = {}, driverForm = {}, vehicleForm = {}, docEditForm = {};
   final open = <String, bool>{};
   int stampSeq = 0;
 
@@ -458,17 +459,62 @@ class PlateDetailPageState extends State<PlateDetailPage> {
   }
 
   // ── 車輛 ─────────────────────────────────────────────────────────────────────────
-  Future<void> registerVehicle() async {
+  void goEditPlate() {
+    _set(() => showEdit = true);
+    openFold('plate');
+  }
+
+  Future<void> registerVehicle([String keepFold = 'vehicle']) async {
     if (registeringVehicle) return;
     _set(() => registeringVehicle = true);
     try {
       final r = await api('/plate-assets/$plateId/vehicle', 'POST');
       toast('已登記車輛 ${jsString(at(at(r, 'vehicle'), 'plate'))}，請上傳證件');
       await load();
+      _set(() => open[keepFold] = true);
     } catch (e) {
       toast(errText(e));
     } finally {
       _set(() => registeringVehicle = false);
+    }
+  }
+
+  void editDoc(Object? v, Object? d) {
+    final key = '${at(v, 'id')}:${at(d, 'kind')}';
+    if (editingDocKey == key) return _set(() => editingDocKey = '');
+    final fields = listOf(at(d, 'fields'));
+    final map = <String, String>{for (final f in fields) str(at(f, 'key')): str(at(f, 'value'))};
+    final rawDefs = listOf(at(d, 'fieldDefs'));
+    final defs = rawDefs.isNotEmpty ? rawDefs : [for (final f in fields) {'key': at(f, 'key'), 'label': at(f, 'label'), 'type': 'text'}];
+    final nextForm = <String, dynamic>{for (final def in defs) str(at(def, 'key')): map[str(at(def, 'key'))] ?? ''};
+    _set(() {
+      editingDocDefs = defs;
+      docEditForm = nextForm;
+      refill('doc:$key', docEditForm);
+      editingDocKey = key;
+    });
+  }
+
+  Future<void> saveDoc(Object? v, Object? d) async {
+    if (savingDoc) return;
+    _set(() => savingDoc = true);
+    try {
+      final r = await api('/vehicles/${at(v, 'id')}/documents/${at(d, 'kind')}', 'PATCH', {'fields': docEditForm});
+      _set(() {
+        docs = {...docs, '${at(v, 'id')}': {'vehicleId': at(r, 'vehicleId'), 'retired': at(r, 'retired'), 'documents': at(r, 'documents'), 'checks': at(r, 'checks')}};
+        if (truthy(at(r, 'vehicle'))) vehicles = vehicles.map((item) => at(item, 'id') == at(v, 'id') ? at(r, 'vehicle') : item).toList();
+        editingDocKey = '';
+      });
+      final applied = listOf(at(r, 'applied'));
+      if (applied.isNotEmpty) {
+        await reloadSummary(plateId);
+        loadPending();
+      }
+      toast(applied.isNotEmpty ? '已修正，並更新${applied.map((a) => jsString(at(a, 'label'))).join('、')}' : forMode('已修正，顧問會再核對', '已修正'));
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      _set(() => savingDoc = false);
     }
   }
 
@@ -812,35 +858,40 @@ class PlateDetailPageState extends State<PlateDetailPage> {
       bottom: 12,
     ));
     out.add(Blk(DBtn('有變動？', kind: BtnKind.line, onTap: askChanges), top: 12));
-    out.add(Blk(Text('其他資料', style: ts(Fs.h, weight: w800, height: 1.4, color: C.jadeDeep)), top: 24, bottom: 12));
 
-    // 其他資料：平時收起，標題列顯示摘要
-    Blk head(String key, String title, String sum) => Blk(
-          KeyedSubtree(key: foldKeys[key] ??= GlobalKey(debugLabel: 'fold-$key'), child: FoldHead(title: title, summary: sum, open: open[key] ?? false, onTap: () => toggle(key))),
+    // 分組折疊：按使用頻率排，平時收起，標題列顯示摘要
+    Blk section(String label) => Blk(Text(label, style: ts(Fs.h, weight: w800, height: 1.4, color: C.jadeDeep)), top: 24, bottom: 12);
+    Blk head(String key, String title, String sum, {bool due = false}) => Blk(
+          KeyedSubtree(key: foldKeys[key] ??= GlobalKey(debugLabel: 'fold-$key'), child: FoldHead(title: title, summary: sum, open: open[key] ?? false, due: due, onTap: () => toggle(key))),
           bottom: 12,
         );
     List<Blk> body(String key, List<Blk> Function() inner) => (open[key] ?? false) ? wrapBlk(inner(), top: -4, bottom: 12) : const [];
 
-    if (!cardSelfManaged) out.add(Blk(FoldHead(title: '委託內容', summary: '哪些事由我們負責', onTap: () => go('/scope?id=${p['id']}')), bottom: 12));
+    out.add(section('提醒與待辦'));
     out.add(head('deadlines', '到期項目', deadlineSummary(summary)));
     out.addAll(body('deadlines', deadlineBlocks));
     out.add(head('crossing', '90 天過關', crossingSummary(summary)));
     out.addAll(body('crossing', crossingBlocks));
+
+    out.add(section('牌證與車輛'));
     out.add(head('card', '批文卡', cardSummary(p)));
     out.addAll(body('card', () => cardBlocks(p)));
-    out.add(head('vehicle', '車輛與證件', vehicleSummary(summary, boundVehicles, docs)));
+    out.add(head('plate', '牌照資料', plateSummary(plate0, vehicles, docs, summary), due: missingMainlandDoc(boundVehicles, docs) != null));
+    out.addAll(body('plate', () => plateFileBlocks(p)));
+    out.add(head('vehicle', '車輛與證件', vehicleSummary(summary, boundVehicles, docs), due: missingLocalDoc(boundVehicles, docs) != null));
     out.addAll(body('vehicle', vehicleBlocks));
     out.add(head('drivers', '司機', driverSummary(summary)));
     out.addAll(body('drivers', driverBlocks));
+
+    out.add(section('營運與服務'));
     out.add(head('usage', '出租', usageSummary(summary, arrangements)));
     out.addAll(body('usage', usageBlocks));
     out.add(head('holder', '持牌公司', truthy(summary['holder']) ? jsString(summary['holder']) : '待補充'));
     out.addAll(body('holder', holderBlocks));
-    out.add(head('plate', '牌照資料', plateSummary(plate0, vehicles)));
-    out.addAll(body('plate', () => plateFileBlocks(p)));
     final requests = listOf(summary['requests']);
     out.add(head('requests', '辦理記錄', requests.isNotEmpty ? '${requests.length} 項' : '沒有'));
     out.addAll(body('requests', requestBlocks));
+    if (!cardSelfManaged) out.add(Blk(FoldHead(title: '委託內容', summary: '哪些事由我們負責', onTap: () => go('/scope?id=${p['id']}')), bottom: 12));
     return out;
   }
 
@@ -1013,37 +1064,47 @@ class PlateDetailPageState extends State<PlateDetailPage> {
     ];
   }
 
+  Widget permitCard(String title, List<dynamic> permits) => DCard(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          UndatedTitle(title),
+          for (var i = 0; i < permits.length; i++)
+            Line(last: i == permits.length - 1, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  LineTitle(jsString(at(permits[i], 'name'))),
+                  if (isPending(str(at(permits[i], 'ownerType')), at(permits[i], 'ownerId'), 'date:${jsString(at(permits[i], 'code'))}')) const PendingTag(),
+                ]),
+              ),
+              DateEdit(
+                date: truthy(at(permits[i], 'dueOn')) ? dueDate(permits[i]) : null,
+                link: truthy(at(permits[i], 'dueOn')) ? '修改' : '填日期',
+                onTap: () => pickDate(permits[i], editing: truthy(at(permits[i], 'dueOn'))),
+              ),
+            ]),
+        ]),
+      );
+
   // ── 車輛與證件 ───────────────────────────────────────────────────────────────────
   List<Blk> vehicleBlocks() {
     final out = <Blk>[];
-    final permits = vehiclePermits(summary);
-    if (permits.isNotEmpty) {
+    final permits = localPermits(summary);
+    if (permits.isNotEmpty) out.add(Blk(permitCard('港澳通行證', permits), bottom: 12));
+    final p = plate0;
+    final bound = boundVehicles;
+    if (!creating && loaded && p != null && bound.isEmpty && p['installation_status'] == '未上牌') {
       out.add(Blk(
         DCard(
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const UndatedTitle('通行證與備案'),
-            for (var i = 0; i < permits.length; i++)
-              Line(last: i == permits.length - 1, children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    LineTitle(jsString(at(permits[i], 'name'))),
-                    if (isPending(str(at(permits[i], 'ownerType')), at(permits[i], 'ownerId'), 'date:${jsString(at(permits[i], 'code'))}')) const PendingTag(),
-                  ]),
-                ),
-                DateEdit(
-                  date: truthy(at(permits[i], 'dueOn')) ? dueDate(permits[i]) : null,
-                  link: truthy(at(permits[i], 'dueOn')) ? '修改' : '填日期',
-                  onTap: () => pickDate(permits[i], editing: truthy(at(permits[i], 'dueOn'))),
-                ),
-              ]),
+            const LineTitle('尚未上牌'),
+            const LineSub('這個牌照目前標示為「未上牌」；上牌後到「牌照資料」改為已上牌並填寫港澳車牌，即可登記車輛並上傳內地行駛證等證件。'),
+            const SizedBox(height: 12),
+            DBtn('前往牌照資料 ›', kind: BtnKind.small, onTap: goEditPlate),
           ]),
         ),
         bottom: 12,
       ));
     }
-    final p = plate0;
-    final bound = boundVehicles;
     if (!creating && loaded && p != null && bound.isEmpty && p['installation_status'] != '未上牌') {
       final local = p['local_plate'];
       out.add(Blk(
@@ -1051,12 +1112,13 @@ class PlateDetailPageState extends State<PlateDetailPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const LineTitle('尚未登記車輛'),
             LineSub(truthy(local)
-                ? '按港澳車牌 ${jsString(local)} 登記這部車，之後可拍下行駛證、${p['route'] == '粵澳' ? '澳門車輛登記文件' : '香港車輛牌照'}和保險單，系統會讀出車架號碼和日期。'
-                : '請先在上方填寫港澳車牌，再登記車輛。'),
-            if (truthy(local)) ...[
-              const SizedBox(height: 12),
-              DBtn(registeringVehicle ? '正在登記…' : '登記這部車', kind: BtnKind.small, solid: true, enabled: !registeringVehicle, onTap: registerVehicle),
-            ],
+                ? '按港澳車牌 ${jsString(local)} 登記這部車，之後可上傳內地行駛證、${p['route'] == '粵澳' ? '澳門車輛登記文件' : '香港車輛牌照'}和保險單，系統會讀出車架號碼和日期。'
+                : '請先到「牌照資料」填寫港澳車牌，再登記車輛並上傳證件。'),
+            const SizedBox(height: 12),
+            if (truthy(local))
+              DBtn(registeringVehicle ? '正在登記…' : '登記這部車', kind: BtnKind.small, solid: true, enabled: !registeringVehicle, onTap: registerVehicle)
+            else
+              DBtn('前往牌照資料 ›', kind: BtnKind.small, onTap: goEditPlate),
           ]),
         ),
         bottom: 12,
@@ -1070,13 +1132,65 @@ class PlateDetailPageState extends State<PlateDetailPage> {
     return out;
   }
 
+  List<Blk> docListBlocks(Object? v, Object? d, List<dynamic> docList, List<dynamic> checkList) {
+    final id = '${at(v, 'id')}';
+    final retired = truthy(at(d, 'retired'));
+    return [
+      for (final c in checkList)
+        Blk(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Pill('請核對', tone: Tone.amber), const SizedBox(width: 8), Expanded(child: LineSub(jsString(at(c, 'text'))))]),
+        )),
+      for (var i = 0; i < docList.length; i++) ...[
+        () {
+          final doc = docList[i];
+          final uploaded = truthy(at(doc, 'uploaded'));
+          final kind = jsString(at(doc, 'kind'));
+          return Blk(Line(
+            top: true,
+            last: i == docList.length - 1,
+            children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  LineTitle(jsString(at(doc, 'label'))),
+                  LineSub(uploaded ? '已上傳 · ${str(at(doc, 'uploadedAt')).length > 10 ? str(at(doc, 'uploadedAt')).substring(0, 10) : str(at(doc, 'uploadedAt'))}' : jsString(at(doc, 'hint'))),
+                  for (final f in listOf(at(doc, 'fields')).where((item) => truthy(at(item, 'value'))))
+                    LineSub('${jsString(at(f, 'label'))}：${jsString(at(f, 'value'))}${at(f, 'status') == 'ok' ? '' : '（請核對）'}', tabular: true),
+                  if (uploaded) ...[
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 16, runSpacing: 8, children: [
+                      Link('看原件', onTap: () => viewVehicleDocument(context, at(v, 'id'), at(doc, 'kind'), mime: str(at(doc, 'mime')), fileName: '${str(at(doc, 'label'))}.pdf')),
+                      if (truthy(at(doc, 'recognizable')) && !retired)
+                        Link(editingDocKey == '$id:$kind' ? '收起' : '修改內容', onTap: () => editDoc(v, doc)),
+                      if (!retired)
+                        Link(
+                          uploadingDoc == '$id:$kind' ? (truthy(at(doc, 'recognizable')) ? '辨識中…' : '上傳中…') : '重新上傳',
+                          onTap: () => uploadDoc(v, doc),
+                        ),
+                    ]),
+                  ],
+                ]),
+              ),
+              if (!uploaded && !retired)
+                Link(
+                  uploadingDoc == '$id:$kind' ? (truthy(at(doc, 'recognizable')) ? '辨識中…' : '上傳中…') : '上傳',
+                  onTap: () => uploadDoc(v, doc),
+                ),
+            ],
+          ));
+        }(),
+        if (editingDocKey == '$id:${jsString(at(docList[i], 'kind'))}') Blk(docEditor(v, docList[i]), top: 4, bottom: 12),
+      ],
+    ];
+  }
+
   Widget vehicleCard(Object? v) {
     final id = '${at(v, 'id')}';
     final origin = at(v, 'origin');
     final d = docs[id];
     final inspections = listOf(at(detail[id], 'inspections'));
     final guidance = listOf(at(detail[id], 'inspectionGuidance'));
-    final docList = listOf(at(d, 'documents'));
+    final docList = localDocsOf(d);
     final brandModel = [at(v, 'brand'), at(v, 'model')].where(truthy).map(jsString).join(' ');
     final blocks = <Blk>[
       Blk(SpacedRow(children: [
@@ -1092,36 +1206,12 @@ class PlateDetailPageState extends State<PlateDetailPage> {
         top: 16,
       ),
       if (isPending('vehicle', at(v, 'id'))) Blk(const PendingTag()),
+      Blk(const BareTicketRule(), top: 16, bottom: 16),
+      Blk(LineTitle(origin == '澳門' ? '澳門車輛證件' : '香港車輛證件')),
+      Blk(LineSub('上傳證件相片或 PDF（相片會自動辨識車架號碼與日期，只填入空白的資料，不會改動你已填的${forMode('；顧問會再核對', '')}）；內地行駛證與交強險請在「牌照資料」上傳。'), top: 2, bottom: 4),
+      ...docListBlocks(v, d, docList, localChecksOf(d)),
       Blk(MoreLink(editingVehicleId == id ? '收起車輛修改' : '修改車輛資料 ›', onTap: () => editVehicle(v))),
       if (editingVehicleId == id) Blk(vehicleEditor(v), top: 4, bottom: 12),
-      Blk(const BareTicketRule(), top: 16, bottom: 16),
-      Blk(const LineTitle('車輛證件')),
-      Blk(LineSub('拍下證件，系統會讀出車架號碼、日期等，只填入空白的資料，不會改動你已填的${forMode('；顧問會再核對', '')}。'), top: 2, bottom: 4),
-      for (final c in listOf(at(d, 'checks')))
-        Blk(Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Pill('請核對', tone: Tone.amber), const SizedBox(width: 8), Expanded(child: LineSub(jsString(at(c, 'text'))))]),
-        )),
-      for (final doc in docList)
-        Blk(Line(top: true, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LineTitle(jsString(at(doc, 'label'))),
-              LineSub(truthy(at(doc, 'uploaded')) ? '已上傳 · ${str(at(doc, 'uploadedAt')).length > 10 ? str(at(doc, 'uploadedAt')).substring(0, 10) : str(at(doc, 'uploadedAt'))}' : jsString(at(doc, 'hint'))),
-              for (final f in listOf(at(doc, 'fields')).where((item) => truthy(at(item, 'value'))))
-                LineSub('${jsString(at(f, 'label'))}：${jsString(at(f, 'value'))}${at(f, 'status') == 'ok' ? '' : '（請核對）'}', tabular: true),
-            ]),
-          ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (truthy(at(doc, 'uploaded'))) Link('看原件', onTap: () => viewVehicleDocument(context, at(v, 'id'), at(doc, 'kind'), mime: str(at(doc, 'mime')), fileName: '${str(at(doc, 'label'))}.pdf')),
-            if (truthy(at(doc, 'uploaded')) && !truthy(at(d, 'retired'))) const SizedBox(height: 8),
-            if (!truthy(at(d, 'retired')))
-              Link(
-                uploadingDoc == '$id:${jsString(at(doc, 'kind'))}' ? (truthy(at(doc, 'recognizable')) ? '辨識中…' : '上傳中…') : truthy(at(doc, 'uploaded')) ? '重新上傳' : '上傳',
-                onTap: () => uploadDoc(v, doc),
-              ),
-          ]),
-        ])),
       Blk(const BareTicketRule(), top: 16, bottom: 16),
       Blk(const LineTitle('驗車安排')),
       for (var i = 0; i < inspections.length; i++)
@@ -1182,6 +1272,32 @@ class PlateDetailPageState extends State<PlateDetailPage> {
         },
       ),
       EditorActions(onCancel: () => _set(() => editingVehicleId = ''), save: savingVehicle ? '正在儲存…' : '儲存車輛資料', saving: savingVehicle, onSave: () => saveVehicle(v)),
+    ]);
+  }
+
+  Widget docEditor(Object? v, Object? doc) {
+    final formScope = 'doc:${at(v, 'id')}:${at(doc, 'kind')}';
+    return EditorBox(children: [
+      for (final def in editingDocDefs) ...[
+        FieldLabel(jsString(at(def, 'label'))),
+        if (at(def, 'type') == 'date')
+          PickerBox(
+            text: truthy(docEditForm[str(at(def, 'key'))]) ? jsString(docEditForm[str(at(def, 'key'))]) : '選擇日期',
+            onTap: () async {
+              final k = str(at(def, 'key'));
+              final date = await showDatePicker(context, value: str(docEditForm[k]));
+              if (date != null) _set(() => docEditForm = {...docEditForm, k: date});
+            },
+          )
+        else
+          Field(
+            controller: field(formScope, str(at(def, 'key')), docEditForm),
+            placeholder: at(def, 'type') == 'year' ? '例如 2021' : '請輸入${jsString(at(def, 'label'))}',
+            keyboardType: at(def, 'type') == 'year' ? TextInputType.number : null,
+            onChanged: (t) => docEditForm[str(at(def, 'key'))] = t,
+          ),
+      ],
+      EditorActions(onCancel: () => _set(() => editingDocKey = ''), save: savingDoc ? '正在儲存…' : '儲存修正', saving: savingDoc, onSave: () => saveDoc(v, doc)),
     ]);
   }
 
@@ -1401,6 +1517,35 @@ class PlateDetailPageState extends State<PlateDetailPage> {
         ),
         bottom: 12,
       ),
+      if (mainlandPermits(summary).isNotEmpty) Blk(permitCard('內地備案', mainlandPermits(summary)), bottom: 12),
+      if (!creating && loaded && boundVehicles.isEmpty && p['installation_status'] != '未上牌')
+        Blk(
+          DCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const LineTitle('內地證件'),
+              LineSub(truthy(local)
+                  ? '先按港澳車牌 ${jsString(local)} 登記車輛，即可在此上傳內地行駛證與交強險保單。'
+                  : '請先在上方「修改牌照資料」填寫港澳車牌，再登記車輛上傳內地行駛證。'),
+              if (truthy(local)) ...[
+                const SizedBox(height: 12),
+                DBtn(registeringVehicle ? '正在登記…' : '登記這部車', kind: BtnKind.small, solid: true, enabled: !registeringVehicle, onTap: () => registerVehicle('plate')),
+              ],
+            ]),
+          ),
+          bottom: 12,
+        ),
+      if (!creating)
+        for (final v in boundVehicles)
+          Blk(
+            DCard(
+              child: Blocks([
+                Blk(const LineTitle('內地證件')),
+                Blk(LineSub('上傳內地行駛證與交強險相片或 PDF（行駛證相片會自動辨識車架號碼，只填入空白的資料，不會改動你已填的${forMode('；顧問會再核對', '')}）。'), top: 2, bottom: 4),
+                ...docListBlocks(v, docs['${at(v, 'id')}'], mainlandDocsOf(docs['${at(v, 'id')}']), mainlandChecksOf(docs['${at(v, 'id')}'])),
+              ]),
+            ),
+            bottom: 12,
+          ),
     ];
   }
 

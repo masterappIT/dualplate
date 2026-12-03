@@ -52,6 +52,8 @@ void main() {
     test('司機：沒有主司機時用第一位', () => expect(driverSummary({'drivers': [{'name': '甲', 'role': '副'}]}), '甲（副）'));
     test('車輛：未登記加未填日期件數', () => expect(vehicleSummary({'vehiclePermits': [{'dueOn': ''}]}, [], {}), '尚未登記車輛 · 1 項未填日期'));
     test('車輛：證件上傳數', () => expect(vehicleSummary({}, [{'id': 'v1', 'plate': 'HK1'}], {'v1': {'documents': [{'uploaded': true}, {'uploaded': false}]}}), 'HK1 · 證件 1/2 已上傳'));
+    test('車輛：缺少主要港澳證件時直接標示未上傳項目', () => expect(vehicleSummary({}, [{'id': 'v1', 'plate': 'HK1'}], {'v1': {'documents': [{'kind': 'hk_licence', 'label': '香港車輛牌照', 'primary': true, 'uploaded': false}]}}), '缺香港車輛牌照'));
+    test('牌照資料：缺少內地行駛證時直接標示未上傳項目', () => expect(plateSummary({'installation_status': '已上牌', 'vehicle_id': 'v1'}, [{'id': 'v1', 'plate': 'HK1'}], {'v1': {'documents': [{'kind': 'cn_licence', 'label': '內地行駛證', 'primary': true, 'uploaded': false}]}}), '缺內地行駛證'));
     test('出租：有逾期未收', () => expect(usageSummary({}, [{'status': '生效', 'user': {'name': '甲'}, 'invoices': [{'status': '逾期', 'period': '2026-10'}]}]), '甲 · 有逾期未收'));
     test('出租：最近一期已收', () => expect(usageSummary({}, [{'status': '生效', 'user': {'name': '甲'}, 'invoices': [{'status': '待收', 'period': '2026-09'}, {'status': '已收', 'period': '2026-10'}]}]), '甲 · 已收'));
     test('出租：未生效時寫狀態字', () => expect(usageSummary({}, [{'status': '草擬', 'statusWord': '待簽署', 'user': {'name': '甲'}}]), '甲 · 待簽署'));

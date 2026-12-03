@@ -83,8 +83,9 @@ Future<http.Response> handle(http.Request r) async {
   if (path == '/my/rentals') return reply([]);
   if (path == '/my/plates/p1/rental-options') return rentalOptionsFail ? reply({'error': '錯誤'}, 500) : reply({'allowed': false});
   if (path == '/vehicles/v1') return reply({'inspections': []});
-  if (path == '/vehicles/v1/documents' && m == 'GET') return reply({'documents': [license]});
+  if (path == '/vehicles/v1/documents' && m == 'GET') return reply({'documents': [docItem]});
   if (path == '/vehicles/v1/documents/license' && m == 'POST') return reply({'vehicleId': 'v1', 'documents': [], 'checks': [], 'applied': []});
+  if (path.startsWith('/vehicles/v1/documents/') && m == 'PATCH') return reply({'vehicleId': 'v1', 'documents': [docItem], 'checks': [], 'applied': [], 'vehicle': vehicles.first});
   if (path.startsWith('/plate-assets/p1/card/') && m == 'POST') {
     if (cardUploadFail) return reply({'error': '辨識失敗'}, 500);
     plate['cardImages'] = {...plate['cardImages'] as Map, path.split('/').last: true};
@@ -99,6 +100,7 @@ Future<http.Response> handle(http.Request r) async {
 }
 
 const license = {'kind': 'license', 'label': '行駛證', 'hint': '拍下行駛證', 'fields': [], 'recognizable': true, 'primary': false, 'uploaded': false};
+Map<String, dynamic> docItem = {...license};
 
 // 1×1 透明 PNG
 final _png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
@@ -153,6 +155,7 @@ void main() {
     sent = [];
     plate = basePlate();
     summary = baseSummary();
+    docItem = {...license};
     vehicles = [
       {'id': 'v1', 'customer_id': 'c1', 'route': '粵港', 'plate': 'HK1234', 'brand': 'Toyota', 'model': 'Alphard', 'type': '私家車', 'origin': '香港'},
     ];
@@ -680,6 +683,43 @@ void main() {
       await tapText(tester, '車輛與證件');
       expect(find.text('尚未登記車輛'), findsWidgets); // 摘要和卡片
       expect(find.text('登記這部車'), findsWidgets);
+      await finish(tester);
+    });
+
+    testWidgets('未上牌且沒有綁定車輛：顯示「尚未上牌」與「前往牌照資料 ›」', (tester) async {
+      plate['vehicle_id'] = null;
+      plate['installation_status'] = '未上牌';
+      await open(tester);
+      await tapText(tester, '車輛與證件');
+      expect(find.text('尚未上牌'), findsOneWidget);
+      await tapText(tester, '前往牌照資料 ›');
+      expect(find.text('儲存牌照資料'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('已上傳的內地行駛證在「牌照資料」可點「修改內容」並送出 PATCH', (tester) async {
+      docItem = {
+        'kind': 'cn_licence',
+        'label': '內地行駛證',
+        'hint': '有車輛識別代號的主頁',
+        'primary': true,
+        'recognizable': true,
+        'uploaded': true,
+        'uploadedAt': '2026-12-03T08:00:00Z',
+        'fields': [
+          {'key': 'vin', 'label': '車架號碼', 'value': 'OLDVIN123', 'status': 'uncertain'},
+        ],
+        'fieldDefs': [
+          {'key': 'vin', 'label': '車架號碼', 'type': 'text'},
+        ],
+      };
+      await open(tester);
+      await tapText(tester, '牌照資料');
+      await tapText(tester, '修改內容');
+      await tester.enterText(input('OLDVIN123'), 'JTMHV05J804012345');
+      await tester.pump();
+      await tapText(tester, '儲存修正');
+      expect(calls('PATCH', '/vehicles/v1/documents/cn_licence').length, 1);
       await finish(tester);
     });
   });

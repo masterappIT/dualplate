@@ -55,7 +55,23 @@ npm install
 npm run dev:h5
 ```
 
-管理端本機地址 `http://localhost:5174`，客戶 H5 預覽 `http://localhost:5173`，API `http://localhost:4100`。演示資料只在新資料庫且 `DEMO_SEED=1` 時建立：管理員帳號 `admin / AdminDemo123!`；客戶端仍以電郵 `customer@demo.local / CustomerDemo123!` 登入。演示資料與密碼絕不可用於真實客戶。
+管理端本機地址 `http://localhost:5174`，客戶 H5 預覽 `http://localhost:5173`，API `http://localhost:4100`。
+
+### 本機開發固定登入帳密（僅限本機，絕不可用於正式環境）
+
+若本機資料庫已存在（`DEMO_SEED=1` 只在空白資料庫首次建立時執行），可直接執行：
+
+```bash
+cd /Users/vincentw/development/dualplate/api
+npm run dev-accounts
+```
+
+此指令為冪等操作（不清空既有資料，且 `NODE_ENV=production` 時會拒絕執行），確保以下固定本機帳密可用：
+
+| 端點 | 本機網址 | 登入接口 | 固定帳號 | 固定密碼 |
+| --- | --- | --- | --- | --- |
+| 管理端 | `http://localhost:5174` | `POST /api/admin/login`（`username`） | `admin` | `AdminDemo123!` |
+| 客戶端（H5／App） | `http://localhost:5173` | `POST /api/login`（`email`） | `customer@demo.local` | `CustomerDemo123!` |
 
 正式環境不要啟用演示種子。設好 `DB_PATH`、`PORT`、`CORS_ORIGINS` 後，以環境變數 `ADMIN_USERNAME`、`ADMIN_NAME`、`ADMIN_PASSWORD` 執行 `npm run create-admin` 建立第一個管理員；帳號為 3–32 位、以英文字母開頭，可使用英文字母、數字、點、底線或連字號，密碼至少 8 字元。既有管理員升級時會自動取得原電郵 `@` 前的帳號名稱，遇到重名加序號，原密碼仍可使用。客戶端電郵登入與現有密碼規則不變。
 

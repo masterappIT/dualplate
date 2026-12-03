@@ -163,9 +163,10 @@ class DCard extends StatelessWidget {
 
 // .list-card.row.fold-head：標題（16、700）＋右對齊摘要（14、ink-2、一行省略）＋ › 或 ⌃
 class FoldHead extends StatelessWidget {
-  const FoldHead({super.key, required this.title, required this.summary, this.open, this.onTap});
+  const FoldHead({super.key, required this.title, required this.summary, this.open, this.due = false, this.onTap});
   final String title, summary;
   final bool? open; // null：沒有展開狀態（委託內容），一律 ›
+  final bool due;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => DetailListCard(
@@ -173,7 +174,7 @@ class FoldHead extends StatelessWidget {
         child: Row(children: [
           Text(title, softWrap: false, style: ts(Fs.h, weight: w700)),
           const SizedBox(width: 12),
-          Expanded(child: Text(summary, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: ts(Fs.body, color: C.ink2))),
+          Expanded(child: Text(summary, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: ts(Fs.body, color: due ? C.due : C.ink2, weight: due ? w700 : FontWeight.w400))),
           const SizedBox(width: 12),
           Text(open == true ? '⌃' : '›', style: ts(Fs.h, color: C.ink3, height: 1)),
         ]),

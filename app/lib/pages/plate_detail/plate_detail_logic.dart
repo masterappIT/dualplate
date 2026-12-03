@@ -72,13 +72,45 @@ String crossingSummary(J summary) {
   return !truthy(at(c, 'enabled')) ? '未開啟' : truthy(at(c, 'lastCrossedOn')) ? '上次 ${jsString(at(c, 'lastCrossedOn'))}' : '未記錄過關日期';
 }
 
+const cnPermitCodes = {'customs_filing', 'new_card_filing'};
+const cnDocKinds = {'cn_licence', 'cn_licence_back', 'cn_ctpl'};
+
+List<dynamic> localPermits(J summary) => vehiclePermits(summary).where((item) => !cnPermitCodes.contains(str(at(item, 'code')))).toList();
+List<dynamic> mainlandPermits(J summary) => vehiclePermits(summary).where((item) => cnPermitCodes.contains(str(at(item, 'code')))).toList();
+List<dynamic> localDocsOf(Object? d) => listOf(at(d, 'documents')).where((doc) => !cnDocKinds.contains(str(at(doc, 'kind')))).toList();
+List<dynamic> mainlandDocsOf(Object? d) => listOf(at(d, 'documents')).where((doc) => cnDocKinds.contains(str(at(doc, 'kind')))).toList();
+List<dynamic> localChecksOf(Object? d) => listOf(at(d, 'checks')).where((c) => str(at(c, 'code')) != 'mainland_plate_mismatch').toList();
+List<dynamic> mainlandChecksOf(Object? d) => listOf(at(d, 'checks')).where((c) => str(at(c, 'code')) == 'vin_mismatch' || str(at(c, 'code')) == 'mainland_plate_mismatch').toList();
+
+Object? missingLocalDoc(List<dynamic> bound, Map<String, dynamic> docs) {
+  if (bound.isEmpty) return null;
+  final d = docs[at(bound.first, 'id')];
+  if (truthy(at(d, 'retired'))) return null;
+  return localDocsOf(d).cast<Object?>().firstWhere(
+        (doc) => truthy(at(doc, 'primary')) && !truthy(at(doc, 'uploaded')) && truthy(at(doc, 'label')),
+        orElse: () => null,
+      );
+}
+
+Object? missingMainlandDoc(List<dynamic> bound, Map<String, dynamic> docs) {
+  if (bound.isEmpty) return null;
+  final d = docs[at(bound.first, 'id')];
+  if (truthy(at(d, 'retired'))) return null;
+  return mainlandDocsOf(d).cast<Object?>().firstWhere(
+        (doc) => truthy(at(doc, 'primary')) && !truthy(at(doc, 'uploaded')) && truthy(at(doc, 'label')),
+        orElse: () => null,
+      );
+}
+
 String vehicleSummary(J summary, List<dynamic> bound, Map<String, dynamic> docs) {
   final v = bound.isEmpty ? null : bound.first;
-  final gap = vehiclePermits(summary).where((item) => !truthy(at(item, 'dueOn'))).length;
+  final gap = localPermits(summary).where((item) => !truthy(at(item, 'dueOn'))).length;
   final gapText = gap > 0 ? ' · $gap 項未填日期' : '';
   if (v == null) return '尚未登記車輛$gapText';
-  final list = listOf(at(docs[at(v, 'id')], 'documents'));
-  return '${jsString(at(v, 'plate'))}$gapText${list.isNotEmpty ? ' · 證件 ${list.where((d) => truthy(at(d, 'uploaded'))).length}/${list.length} 已上傳' : ''}';
+  final missing = missingLocalDoc(bound, docs);
+  if (missing != null) return '缺${jsString(at(missing, 'label'))}$gapText';
+  final list = localDocsOf(docs[at(v, 'id')]);
+  return '${jsString(at(v, 'plate'))}$gapText${list.isNotEmpty ? ' · 證件 ${list.where((doc) => truthy(at(doc, 'uploaded'))).length}/${list.length} 已上傳' : ''}';
 }
 
 String driverSummary(J summary) {
@@ -120,7 +152,16 @@ String boundVehicle(J p, List<dynamic> vehicles) {
   return v != null ? [at(v, 'brand'), at(v, 'model'), at(v, 'plate')].where(truthy).map(jsString).join(' · ') : '未綁定';
 }
 
-String plateSummary(J? p, List<dynamic> vehicles) => p == null ? '' : '${p['installation_status'] == '待核對' ? unsetWord() : jsString(p['installation_status'])} · ${boundVehicle(p, vehicles)}';
+String plateSummary(J? p, List<dynamic> vehicles, [Map<String, dynamic> docs = const {}, J summary = const {}]) {
+  if (p == null) return '';
+  final bound = vehicles.where((v) => at(v, 'id') == p['vehicle_id']).toList();
+  final gap = mainlandPermits(summary).where((item) => !truthy(at(item, 'dueOn'))).length;
+  final gapText = gap > 0 ? ' · $gap 項未填日期' : '';
+  final missing = missingMainlandDoc(bound, docs);
+  if (missing != null) return '缺${jsString(at(missing, 'label'))}$gapText';
+  final car = gap > 0 ? (bound.isNotEmpty ? jsString(at(bound.first, 'plate')) : '未綁定') : boundVehicle(p, vehicles);
+  return '${p['installation_status'] == '待核對' ? unsetWord() : jsString(p['installation_status'])} · $car$gapText';
+}
 
 List<({String id, String label})> vehicleOptions(J p, List<dynamic> vehicles) => [
       (id: '', label: '未綁定'),
