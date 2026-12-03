@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, user, privateFile, rentCents } from '../api'
+import { api, user, rentCents } from '../api'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatCard from '../components/ui/StatCard.vue'
 import Button from '../components/ui/Button.vue'
@@ -17,6 +17,7 @@ import DataTable from '../components/ui/DataTable.vue'
 import Drawer from '../components/ui/Drawer.vue'
 import StampMark from '../components/ui/StampMark.vue'
 import FormDialog from '../components/business/FormDialog.vue'
+import FilePreviewModal from '../components/business/FilePreviewModal.vue'
 import { floatBarEnter, floatBarLeave } from '../composables/motion'
 
 const emit = defineEmits(['saved', 'error'])
@@ -132,7 +133,8 @@ async function uploadReceipt(event) {
   const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file) })
   try { current.value = { ...current.value, ...(await api(`/filings/${current.value.id}/receipt`, 'POST', { data })) }; emit('saved', '回執已上傳'); await load() } catch (cause) { dialogError.value = cause.message }
 }
-async function viewReceipt() { try { const blob = await privateFile(`/filings/${current.value.id}/receipt`); window.open(URL.createObjectURL(blob), '_blank', 'noopener') } catch (cause) { dialogError.value = cause.message } }
+const receiptPreview = ref(null)
+function viewReceipt() { receiptPreview.value = { title: `${current.value.companyName} · ${current.value.period} 回執`, fileName: `${current.value.companyName}-${current.value.period}-回執`, path: `/filings/${current.value.id}/receipt` } }
 // 會計公司與截止日沿用現有操作
 const firmsOpen = ref(false), firmForm = ref(null), firmSaving = ref(false), firmError = ref('')
 function editFirm(firm) { firmError.value = ''; firmForm.value = { id: firm?.id || '', name: firm?.name || '', contact: firm?.contact || '', phone: firm?.phone || '', email: firm?.email || '', notes: firm?.notes || '' } }
@@ -206,5 +208,6 @@ const periodOptions = computed(() => { const [y, m] = today.split('-').map(Numbe
     </Drawer>
     <Drawer :open="firmsOpen" title="會計公司" sub="做帳報稅的外包單位；可在公司設定中批量指派。" :width="480" @close="firmsOpen = false"><div v-if="!firmForm"><div v-for="firm in firms" :key="firm.id" class="firm-row"><div><strong>{{ firm.name }}</strong><div class="cell-sub">{{ [firm.contact, firm.phone, firm.email].filter(Boolean).join(' · ') || '未填聯絡資料' }} · 負責 {{ firm.companies }} 間</div></div><Button variant="text" size="sm" @click="editFirm(firm)">編輯</Button></div><EmptyState v-if="!firms.length" title="還沒有會計公司" desc="新增後可指派給內地公司。" /><Button class="firm-add" @click="editFirm(null)">新增會計公司</Button></div><div v-else><Field label="名稱" required><TextInput v-model="firmForm.name" /></Field><Field label="聯絡人"><TextInput v-model="firmForm.contact" /></Field><Field label="電話"><TextInput v-model="firmForm.phone" /></Field><Field label="電郵"><TextInput v-model="firmForm.email" /></Field><Field label="備註"><TextInput v-model="firmForm.notes" multiline /></Field><p v-if="firmError" class="error" role="alert">{{ firmError }}</p><div class="drawer-actions"><Button variant="text" @click="firmForm = null">返回</Button><Button variant="primary" :loading="firmSaving" @click="saveFirm">儲存</Button></div></div></Drawer>
     <FormDialog :open="calendarOpen" title="申報截止日" sub="預設為次月 15 日；遇節假日順延時在這裡修改。已生成但未申報的期數會跟著改。" :saving="calendarSaving" submit-text="儲存截止日" layout="stack" @close="calendarOpen = false" @submit="saveCalendar"><Field label="期數"><Select :model-value="calendar.period" :options="periodOptions" @update:model-value="pickPeriod" /></Field><Field label="截止日"><DateInput v-model="calendar.dueOn" label="截止日" /></Field><p class="hint">{{ calendar.custom ? '這個月已自訂截止日。' : '目前使用預設截止日。' }}</p><p v-if="calendarError" class="error" role="alert">{{ calendarError }}</p></FormDialog>
+    <FilePreviewModal :open="!!receiptPreview" :title="receiptPreview?.title" :file-name="receiptPreview?.fileName" :path="receiptPreview?.path" @close="receiptPreview = null" @error="dialogError = $event?.message || '回執載入失敗'" />
   </section>
 </template>

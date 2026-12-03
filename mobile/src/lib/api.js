@@ -175,14 +175,33 @@ export async function viewCardOriginal(plateId, sides, current) {
   } catch (e) { uni.hideLoading(); uni.showToast({ title: e.message || '圖片載入失敗', icon: 'none' }) }
 }
 
-// 看車輛證件原件（行駛證、香港車輛牌照、澳門登記文件、保險單）：同批文卡，下載後用系統圖片檢視器
-export async function viewVehicleDocument(vehicleId, kind) {
+// 統一打開私有圖片或 PDF（H5 圖片用 previewImage、PDF 開新分頁；小程序圖片用 previewImage、PDF 用 openDocument）
+export async function viewPrivateFile(path, mime = '') {
   uni.showLoading({ title: '正在載入', mask: true })
   try {
-    const url = await downloadPrivate(`/vehicles/${encodeURIComponent(vehicleId)}/documents/${encodeURIComponent(kind)}/image`)
+    const url = await downloadPrivate(path)
     uni.hideLoading()
+    if (mime === 'application/pdf') {
+      // #ifdef H5
+      window.open(url, '_blank')
+      // #endif
+      // #ifndef H5
+      uni.openDocument({ filePath: url, fileType: 'pdf', showMenu: true, fail: () => uni.showToast({ title: '未能打開 PDF', icon: 'none' }) })
+      // #endif
+      return
+    }
     uni.previewImage({ urls: [url] })
-  } catch (e) { uni.hideLoading(); uni.showToast({ title: e.message || '圖片載入失敗', icon: 'none' }) }
+  } catch (e) { uni.hideLoading(); uni.showToast({ title: e.message || '檔案載入失敗', icon: 'none' }) }
+}
+
+// 看車輛證件原件（行駛證、香港車輛牌照、澳門登記文件、保險單）：支援相片與 PDF
+export function viewVehicleDocument(vehicleId, kind, mime = '') {
+  return viewPrivateFile(`/vehicles/${encodeURIComponent(vehicleId)}/documents/${encodeURIComponent(kind)}/image`, mime)
+}
+
+// 看客戶在工單上傳的相片或 PDF 附件
+export function viewAttachment(requestId, attachmentId, mime = '') {
+  return viewPrivateFile(`/my/requests/${encodeURIComponent(requestId)}/attachments/${encodeURIComponent(attachmentId)}/file`, mime)
 }
 
 // ── 第 15 輪：上傳文件、顧問、通知 ──

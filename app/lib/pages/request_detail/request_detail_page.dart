@@ -20,6 +20,7 @@ import '../../ui/dialogs.dart';
 import '../../ui/loading.dart';
 import '../../ui/toast.dart';
 import '../../ui/tokens.dart';
+import '../plate_detail/card_original.dart';
 import '../plate_detail/doc_photo.dart';
 import '../plate_detail/plate_detail_logic.dart' show at, listOf, str;
 import '../plate_detail/plate_detail_widgets.dart';
@@ -291,26 +292,38 @@ class RequestDetailPageState extends State<RequestDetailPage> with PageShow {
         for (final (n, f) in files.indexed)
           _rule(
             n == files.length - 1,
-            Row(children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: fileMark(f) == 'PDF' ? C.overdueBg : C.jadeSoft, borderRadius: BorderRadius.circular(R.control)),
-                child: Text(fileMark(f), style: ts(Fs.cap, weight: w800, color: fileMark(f) == 'PDF' ? C.overdue : C.jade)),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => viewAttachment(
+                context,
+                requestId,
+                at(f, 'id'),
+                mime: str(at(f, 'mime')),
+                fileName: str(at(f, 'fileName')).isNotEmpty ? str(at(f, 'fileName')) : '文件.pdf',
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(str(at(f, 'fileName')), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: ts(Fs.body, weight: w700)),
-                  Padding(padding: const EdgeInsets.only(top: 2), child: Text(fileSub(i, f), style: ts(Fs.meta, color: C.ink2))),
-                  if (at(f, 'status') == '需重交' && truthy(at(f, 'reviewNote')))
-                    Padding(padding: const EdgeInsets.only(top: 4), child: Text(str(at(f, 'reviewNote')), style: ts(Fs.meta, weight: w700, color: C.overdue))),
-                ]),
-              ),
-              const SizedBox(width: 12),
-              Pill(attachmentText(at(f, 'status'), selfManaged), tone: toneOf(attachmentTone[at(f, 'status')])),
-            ]),
+              child: Row(children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: fileMark(f) == 'PDF' ? C.overdueBg : C.jadeSoft, borderRadius: BorderRadius.circular(R.control)),
+                  child: Text(fileMark(f), style: ts(Fs.cap, weight: w800, color: fileMark(f) == 'PDF' ? C.overdue : C.jade)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(str(at(f, 'fileName')), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: ts(Fs.body, weight: w700)),
+                    Padding(padding: const EdgeInsets.only(top: 2), child: Text(fileSub(i, f), style: ts(Fs.meta, color: C.ink2))),
+                    if (at(f, 'status') == '需重交' && truthy(at(f, 'reviewNote')))
+                      Padding(padding: const EdgeInsets.only(top: 4), child: Text(str(at(f, 'reviewNote')), style: ts(Fs.meta, weight: w700, color: C.overdue))),
+                  ]),
+                ),
+                const SizedBox(width: 12),
+                Pill(attachmentText(at(f, 'status'), selfManaged), tone: toneOf(attachmentTone[at(f, 'status')])),
+                const SizedBox(width: 6),
+                Text('›', style: ts(Fs.body, color: C.ink2)),
+              ]),
+            ),
           ),
       ]);
 

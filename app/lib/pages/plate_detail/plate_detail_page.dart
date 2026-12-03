@@ -3,6 +3,7 @@
 // 網址：/plate-detail?id=<牌照 id>（new=1 時是「登記現有批文卡」的入口卡）。
 // 現有 App 的 onShow：每次回到本頁（從子頁返回、App 回到前景）都重新載入；這裏在子頁關閉後和 App 回到前景時重新載入。
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, TextInputType;
 import 'package:flutter/widgets.dart';
 import '../../business/card_log.dart';
@@ -15,6 +16,7 @@ import '../../business/plate_chip.dart';
 import '../../business/plates.dart';
 import '../../business/stamp_mark.dart';
 import '../../core/api.dart';
+import '../../core/external.dart';
 import '../../core/js.dart';
 import '../../core/session.dart';
 import '../../core/wording.dart';
@@ -472,8 +474,19 @@ class PlateDetailPageState extends State<PlateDetailPage> {
 
   Future<void> uploadDoc(Object? v, Object? d) async {
     if (uploadingDoc.isNotEmpty) return;
+    final mode = await choose(context, '上傳甚麼文件？', const ['拍照或選相片', '選擇 PDF 文件']);
+    if (mode < 0 || !mounted) return;
     try {
-      final image = await pickDocPhoto(context);
+      String? image;
+      if (mode == 1) {
+        final picked = await pickPdfs(count: 1);
+        if (picked.isEmpty) return;
+        final file = picked.first;
+        if (file.size > 5 * 1024 * 1024) throw ApiError('PDF 文件不可超過 5 MB');
+        image = 'data:application/pdf;base64,${base64Encode(file.bytes)}';
+      } else {
+        image = await pickDocPhoto(context);
+      }
       if (image == null) return;
       _set(() => uploadingDoc = '${at(v, 'id')}:${at(d, 'kind')}');
       final r = await api('/vehicles/${at(v, 'id')}/documents/${at(d, 'kind')}', 'POST', {'image': image});
@@ -1100,7 +1113,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (truthy(at(doc, 'uploaded'))) Link('看原件', onTap: () => viewVehicleDocument(context, at(v, 'id'), at(doc, 'kind'))),
+            if (truthy(at(doc, 'uploaded'))) Link('看原件', onTap: () => viewVehicleDocument(context, at(v, 'id'), at(doc, 'kind'), mime: str(at(doc, 'mime')), fileName: '${str(at(doc, 'label'))}.pdf')),
             if (truthy(at(doc, 'uploaded')) && !truthy(at(d, 'retired'))) const SizedBox(height: 8),
             if (!truthy(at(d, 'retired')))
               Link(
@@ -1115,7 +1128,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
         Blk(Line(last: i == inspections.length - 1 && guidance.isEmpty, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LineTitle(jsString(at(inspections[i], 'title'))),
+              LineTitle('${truthy(at(inspections[i], 'jurisdiction')) ? '${jsString(at(inspections[i], 'jurisdiction'))}驗車 · ' : ''}${jsString(at(inspections[i], 'title'))}'),
               LineSub(truthy(at(inspections[i], 'appointment_on')) ? jsString(at(inspections[i], 'appointment_on')) : '日期待安排', tabular: true),
             ]),
           ),

@@ -15,6 +15,8 @@ const customerOptions = computed(() => [{ value: '', label: '請選擇客戶' },
 const sourceOptions = computed(() => [{ value: '', label: '待核對' }, ...sources.value.map(source => ({ value: source.id, label: `${source.id} · ${source.title}` }))])
 const routeOptions = [{ value: '粵港', label: '粵港' }, { value: '粵澳', label: '粵澳' }]
 const originOptions = ['香港', '內地', '澳門']
+const inspectionJurisdictionOptions = [{ value: '香港', label: '香港驗車（運輸署年檢）' }, { value: '內地', label: '內地驗車（6 年免檢／上線檢驗）' }, { value: '澳門', label: '澳門驗車（交通事務局定期檢驗）' }]
+const inspectionPlaceholder = computed(() => ({ 香港: '例如：香港 6 年以上私家車年檢', 內地: '例如：內地 6 年上線驗車／換車新車驗車', 澳門: '例如：澳門車輛定期檢驗' })[form.value.jurisdiction] || '例如：香港年檢／內地驗車')
 const submitText = computed(() => ({ customer: '新增客戶', 'customer-user': '開通登入', vehicle: '登記車輛', plate: '登記現有批文卡', rental: '儲存出租記錄', inspection: '建立驗車任務' })[modal.value] || '儲存')
 const welcome = ref('')
 const copyError = ref('')
@@ -87,8 +89,9 @@ async function copyWelcome() { try { await navigator.clipboard.writeText(welcome
       <Field label="備註"><TextInput v-model="form.notes" multiline /></Field>
     </template>
     <template v-else-if="modal === 'inspection'">
-      <p class="dialog-note">{{ selectedVehicle?.plate }} · 驗車要求以適用官方來源核對</p>
-      <Field label="驗車項目" required><TextInput v-model="form.title" placeholder="例如：新車驗車" /></Field>
+      <p class="dialog-note">{{ selectedVehicle?.plate }} · 請先區分香港、內地或澳門驗車，再按官方來源核對</p>
+      <Field label="驗車地區" required><Select v-model="form.jurisdiction" :options="inspectionJurisdictionOptions" /></Field>
+      <Field label="驗車項目" required><TextInput v-model="form.title" :placeholder="inspectionPlaceholder" /></Field>
       <Field label="預約日期"><DateInput v-model="form.appointmentOn" label="預約日期" /></Field>
       <Field label="官方來源"><Select v-model="form.sourceId" :options="sourceOptions" /></Field>
       <Field label="備註"><TextInput v-model="form.notes" multiline /></Field>

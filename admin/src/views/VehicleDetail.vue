@@ -22,7 +22,7 @@
     <div class="panel-head">
       <div>
         <h2>車輛資料</h2>
-        <p>維護驗車推算所需的港澳首次註冊日期。</p>
+        <p>港澳首次註冊日期用於內地驗車推算；製造年份用於核對香港 6 年以上私家車年檢。</p>
       </div>
     </div>
     <div class="form-grid">
@@ -48,17 +48,23 @@
       <div class="panel-head">
         <div>
           <h2>驗車與官方核對</h2>
-          <p>不適用的要求由專員確認</p>
+          <p>{{ selectedVehicle.origin === '澳門' ? '澳門驗車（交通事務局定期檢驗）' : '香港驗車（續香港牌照前年檢）' }}與內地驗車（6 年免檢／上線檢驗）分開記錄；不適用的要求由專員確認。</p>
         </div>
       </div>
+      <p v-if="hkOverSixNotice" class="hk-inspection-notice" role="status">
+        <Tag tone="warning">香港年檢</Tag> {{ hkOverSixNotice }}
+      </p>
       <div
         v-for="i in selectedVehicle.inspections"
         :key="i.id"
         class="record-row"
       >
         <div>
-          <strong>{{ i.title }}</strong
-          ><small
+          <div class="inspection-title-row">
+            <Tag :tone="i.jurisdiction === '內地' ? 'info' : i.jurisdiction === '香港' ? 'warning' : 'neutral'">{{ i.jurisdiction ? `${i.jurisdiction}驗車` : '未分類' }}</Tag>
+            <strong>{{ i.title }}</strong>
+          </div>
+          <small
             >預約：{{ i.appointment_on || "待安排" }} · 來源：{{
               i.source_id || "待核對"
             }}</small
@@ -85,6 +91,7 @@
         :key="g.label"
         class="guidance"
       >
+        <Tag v-if="g.jurisdiction" :tone="g.jurisdiction === '內地' ? 'info' : 'neutral'">{{ g.jurisdiction }}</Tag>
         <span class="badge" :class="g.state === 'required' ? 'amber' : ''">{{
           g.state === "required"
             ? "須辦"
@@ -110,10 +117,11 @@
 </template>
 <script setup>
 import { useAdminStore } from "../store";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import ExpiryPanel from "../components/ExpiryPanel.vue";
 import VehicleDocuments from "../components/business/VehicleDocuments.vue";
 import PlateChip from '../components/ui/PlateChip.vue';
+import Tag from '../components/ui/Tag.vue';
 import Field from '../components/ui/Field.vue';
 import DateInput from '../components/ui/DateInput.vue';
 import Select from '../components/ui/Select.vue';
@@ -129,13 +137,23 @@ const {
   showError,
   updateInspection,
   sources,
-  openInspectionForm,
   openVehicle,
 } = useAdminStore();
 // 證件辨識可能填入了車架號碼、品牌等和香港牌照到期日：重新載入車輛資料與到期項目
 const expiryKey = ref(0);
+const hkOverSixNotice = computed(() => {
+  const v = selectedVehicle.value;
+  if (!v || v.origin !== '香港' || v.type !== '私家車' || !v.manufactured_year) return '';
+  const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric' }).format(new Date()));
+  const mfg = Number(v.manufactured_year);
+  return mfg > 1900 && year - mfg >= 6 ? `此車製造年份 ${mfg}（已滿 6 年），香港車輛牌照續期前須先辦香港年檢。` : '';
+});
 async function documentsUpdated() {
   await openVehicle(selectedVehicle.value);
   expiryKey.value += 1;
 }
 </script>
+<style scoped>
+.hk-inspection-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface); }
+.inspection-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+</style>

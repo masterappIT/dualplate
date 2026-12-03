@@ -36,7 +36,7 @@ function request(path, method = 'GET', body, token = 'admin') {
   const payload = body === undefined ? '' : JSON.stringify(body)
   const incoming = Readable.from(payload ? [payload] : [])
   Object.assign(incoming, { method, url: `/api${path}`, headers: { host: 'localhost', authorization: `Bearer ${token}` } })
-  return new Promise(resolve => state.server.emit('request', incoming, { headers: {}, setHeader() {}, writeHead(status, headers) { this.status = status; this.headers = headers || {} }, end(data) { const text = typeof data === 'string' ? data : ''; resolve({ status: this.status, headers: this.headers, text, body: text && !text.startsWith('<') ? JSON.parse(text) : null }) } }))
+  return new Promise(resolve => state.server.emit('request', incoming, { headers: {}, setHeader() {}, writeHead(status, headers) { this.status = status; this.headers = headers || {} }, end(data) { const text = typeof data === 'string' ? data : ''; resolve({ status: this.status, headers: this.headers, raw: data, text, body: text && !text.startsWith('<') ? JSON.parse(text) : null }) } }))
 }
 const fee = extra => ({ customerId: state.customer, kind: 'gov_fee', currency: 'HKD', amount: 54000, description: 'CRP 續期規費', dueOn: hk(), ...extra })
 
@@ -218,3 +218,60 @@ test('客戶帳單只看到自己的、不含作廢，並按幣種列出未收',
 })
 // 用語（管理者 2026-10-18 推翻 V1）：客戶端寫「租金」，不再用「使用費」；管理費對客戶仍稱「代收服務費」
 test('客戶帳單用「租金」，不出現「使用費」', async () => assert.ok(!JSON.stringify((await request('/my/fees', 'GET', undefined, 'client')).body).includes('使用費')))
+
+// ── 收款憑證下載 ──
+test('管理者可下載已上傳的 PDF 收款憑證', async () => {
+  const created = (await request('/fees', 'POST', fee({ description: '憑證測試收費', amount: 10000 }))).body
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF')
+  const paid = await request(`/fees/${created.id}/payments`, 'POST', { paidOn: hk(), amount: 10000, method: '轉數快', proof: `data:application/pdf;base64,${pdf.toString('base64')}` })
+  assert.equal(paid.status, 201)
+  const payment = paid.body.payments[0]
+  assert.equal(payment.hasProof, true)
+  const downloaded = await request(`/fees/${created.id}/payments/${payment.id}/proof`)
+  assert.equal(downloaded.status, 200)
+  assert.equal(downloaded.headers['content-type'], 'application/pdf')
+  assert.equal(downloaded.headers['content-disposition'], 'inline')
+  assert.deepEqual(Buffer.from(downloaded.raw), pdf)
+  state.proofFeeId = created.id
+  state.proofPaymentId = payment.id
+})
+test('沒有上傳憑證或不存在的收款憑證回 404', async () => {
+  const created = (await request('/fees', 'POST', fee({ description: '無憑證收費', amount: 10000 }))).body
+  const paid = (await request(`/fees/${created.id}/payments`, 'POST', { paidOn: hk(), amount: 10000, method: '現金' })).body
+  assert.equal((await request(`/fees/${created.id}/payments/${paid.payments[0].id}/proof`)).status, 404)
+  assert.equal((await request(`/fees/${created.id}/payments/nonexistent/proof`)).status, 404)
+})
+test('收款憑證權限與方法檢查：員工與客戶 403、別的租戶 404、非 GET 405', async () => {
+  const path = `/fees/${state.proofFeeId}/payments/${state.proofPaymentId}/proof`
+  assert.equal((await request(path, 'GET', undefined, 'staff')).status, 403)
+  assert.equal((await request(path, 'GET', undefined, 'client')).status, 403)
+  assert.equal((await request(path, 'GET', undefined, 'foreign-admin')).status, 404)
+  assert.equal((await request(path, 'DELETE')).status, 405)
+})
+
+// ── 牌照詳情關聯工單與收費 ──
+test('管理者讀取牌照詳情包含關聯工單與關聯收費', async () => {
+  const linkedFee = (await request('/fees', 'POST', fee({ plateId: state.plate, description: '牌照專屬續期費', amount: 20000 }))).body
+  await request(`/fees/${linkedFee.id}/payments`, 'POST', { paidOn: hk(), amount: 5000, method: '轉數快' })
+  const order = (await request('/work-orders', 'POST', { customerId: state.customer, serviceCode: 'renewal', route: '粵港', plateAssetId: state.plate })).body
+  const detail = await request(`/plate-assets/${state.plate}`)
+  assert.equal(detail.status, 200)
+  assert.ok(detail.body.requests.some(item => item.id === order.id))
+  const foundFee = detail.body.fees.find(item => item.id === linkedFee.id)
+  assert.ok(foundFee)
+  assert.equal(foundFee.amount, 20000)
+  assert.equal(foundFee.paid, 5000)
+})
+test('員工讀取牌照詳情可看關聯工單，但看不到收費', async () => {
+  const detail = await request(`/plate-assets/${state.plate}`, 'GET', undefined, 'staff')
+  assert.equal(detail.status, 200)
+  assert.ok(detail.body.requests.length >= 1)
+  assert.deepEqual(detail.body.fees, [])
+})
+test('客戶讀取牌照詳情不回傳內部工單與收費，別的租戶回 404', async () => {
+  const clientDetail = await request(`/plate-assets/${state.plate}`, 'GET', undefined, 'client')
+  assert.equal(clientDetail.status, 200)
+  assert.deepEqual(clientDetail.body.requests, [])
+  assert.deepEqual(clientDetail.body.fees, [])
+  assert.equal((await request(`/plate-assets/${state.plate}`, 'GET', undefined, 'foreign-admin')).status, 404)
+})

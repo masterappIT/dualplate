@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api.dart';
+import '../../core/external.dart';
 import '../../core/session.dart';
 import '../../ui/image_preview.dart';
 import '../../ui/loading.dart';
@@ -24,18 +25,20 @@ class _LoadError implements Exception {
   String toString() => message;
 }
 
-Future<Uint8List> downloadPrivate(String path) async {
+Future<({Uint8List bytes, String mime})> downloadPrivateWithMime(String path, {String errorLabel = '圖片載入失敗'}) async {
   final token = getToken();
   final request = http.Request('GET', Uri.parse('$apiBase/api$path'))..headers['authorization'] = (token ?? '').isNotEmpty ? 'Bearer $token' : '';
   final http.Response r;
   try {
     r = await http.Response.fromStream(await Api.client.send(request).timeout(Api.timeout)).timeout(Api.timeout);
   } catch (_) {
-    throw _LoadError('圖片載入失敗，請檢查網絡後再試');
+    throw _LoadError('$errorLabel，請檢查網絡後再試');
   }
-  if (r.statusCode != 200) throw _LoadError('圖片載入失敗');
-  return r.bodyBytes;
+  if (r.statusCode != 200) throw _LoadError(errorLabel);
+  return (bytes: r.bodyBytes, mime: (r.headers['content-type'] ?? '').toLowerCase());
 }
+
+Future<Uint8List> downloadPrivate(String path) async => (await downloadPrivateWithMime(path)).bytes;
 
 Future<void> viewCardOriginal(BuildContext context, Object? plateId, List<String> sides, String current) async {
   showLoading(context, '正在載入');
@@ -57,14 +60,28 @@ Future<void> viewCardOriginal(BuildContext context, Object? plateId, List<String
   }
 }
 
-Future<void> viewVehicleDocument(BuildContext context, Object? vehicleId, Object? kind) async {
+Future<void> viewPrivateFile(BuildContext context, String path, {String mime = '', String fileName = '文件.pdf'}) async {
   showLoading(context, '正在載入');
   try {
-    final image = await downloadPrivate('/vehicles/${Uri.encodeComponent('$vehicleId')}/documents/${Uri.encodeComponent('$kind')}/image');
+    final file = await downloadPrivateWithMime(path);
     hideLoading();
-    if (context.mounted) await previewImages(context, [image]);
+    if (!context.mounted) return;
+    final isPdf = mime.toLowerCase() == 'application/pdf' || file.mime.startsWith('application/pdf');
+    if (isPdf) {
+      if (!await openPdf(file.bytes, name: fileName.endsWith('.pdf') ? fileName : '$fileName.pdf')) {
+        if (context.mounted) showToast(context, '未能打開 PDF');
+      }
+      return;
+    }
+    await previewImages(context, [file.bytes]);
   } catch (e) {
     hideLoading();
-    if (context.mounted) showToast(context, e is _LoadError ? e.message : '圖片載入失敗');
+    if (context.mounted) showToast(context, e is _LoadError ? e.message : '檔案載入失敗');
   }
 }
+
+Future<void> viewVehicleDocument(BuildContext context, Object? vehicleId, Object? kind, {String mime = '', String fileName = '證件.pdf'}) =>
+    viewPrivateFile(context, '/vehicles/${Uri.encodeComponent('$vehicleId')}/documents/${Uri.encodeComponent('$kind')}/image', mime: mime, fileName: fileName);
+
+Future<void> viewAttachment(BuildContext context, Object? requestId, Object? attachmentId, {String mime = '', String fileName = '文件.pdf'}) =>
+    viewPrivateFile(context, '/my/requests/${Uri.encodeComponent('$requestId')}/attachments/${Uri.encodeComponent('$attachmentId')}/file', mime: mime, fileName: fileName);

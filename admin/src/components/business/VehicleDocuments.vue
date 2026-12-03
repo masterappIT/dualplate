@@ -1,8 +1,8 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { api, dateTime, photoData, privateImage } from '../../api'
+import { api, dateTime, photoData } from '../../api'
 import Tag from '../ui/Tag.vue'
-import Modal from '../ui/Modal.vue'
+import FilePreviewModal from './FilePreviewModal.vue'
 
 // 車輛證件：內地行駛證、香港車輛牌照與牌簿／澳門車輛登記文件、保險單。上傳原件 → 系統讀出欄位，
 // 只填入車輛資料中仍空白的欄（不覆蓋），香港車輛牌照的有效期寫入到期日；證件之間車架號碼、車牌不一致時提示。
@@ -16,26 +16,36 @@ async function load() {
   try { data.value = await api(`/vehicles/${encodeURIComponent(props.vehicleId)}/documents`) } catch (error) { emit('error', error) }
 }
 function summary(result, doc) {
+  if (result.mime === 'application/pdf') return `${doc.label} PDF 原件已上傳（PDF 不自動辨識，請按原件手動核對填寫）`
   if (!doc.recognizable) return `${doc.label}原件已上傳`
   if (result.recognitionFailed) return `${doc.label}原件已上傳，但未能辨識，請按原件手動填寫`
   if (result.applied.length) return `${doc.label}已辨識，已填入：${result.applied.map(item => `${item.label} ${item.value}`).join('、')}；請對照原件核對`
   return `${doc.label}已辨識；沒有空白欄位需要填入，請對照原件核對`
+}
+function readPdfData(file) {
+  if (file.size > 5 * 1024 * 1024) throw new Error('PDF 文件不可超過 5 MB')
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('PDF 文件無法讀取'))
+    reader.readAsDataURL(file)
+  })
 }
 async function upload(doc, event) {
   const file = event.target.files?.[0]
   if (!file || busy.value) return
   busy.value = doc.kind
   try {
-    const image = await photoData(file)
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')
+    const image = isPdf ? await readPdfData(file) : await photoData(file)
     const result = await api(`/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${doc.kind}`, 'POST', { image })
     data.value = { vehicleId: result.vehicleId, retired: result.retired, documents: result.documents, checks: result.checks }
     emit('updated', result.vehicle)
     emit('saved', summary(result, doc))
   } catch (error) { emit('error', error) } finally { busy.value = ''; event.target.value = '' }
 }
-async function open(doc) {
-  preview.value = { label: doc.label, src: '', loading: true }
-  try { const src = await privateImage(`/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${doc.kind}/image`); if (preview.value?.label === doc.label) preview.value = { label: doc.label, src, loading: false } } catch (error) { preview.value = null; emit('error', error) }
+function open(doc) {
+  preview.value = { label: doc.label, mime: doc.mime || '', path: `/vehicles/${encodeURIComponent(props.vehicleId)}/documents/${doc.kind}/image` }
 }
 watch(() => props.vehicleId, load, { immediate: true })
 defineExpose({ load })
@@ -46,7 +56,7 @@ defineExpose({ load })
     <div class="panel-head">
       <div>
         <h2>車輛證件</h2>
-        <p>上傳原件相片，系統讀出車架號碼、日期等，只填入仍空白的欄位，不會覆蓋已有資料；請對照原件核對。</p>
+        <p>上傳原件相片或 PDF（相片會自動辨識車架號碼與日期，只填入仍空白的欄位，不會覆蓋已有資料；PDF 只存原件供查看）。</p>
       </div>
     </div>
     <div v-if="data?.checks?.length" class="document-checks" role="alert">
@@ -70,17 +80,14 @@ defineExpose({ load })
         <div class="document-actions">
           <button v-if="doc.uploaded" type="button" class="button" @click="open(doc)">看原件</button>
           <label v-if="!data.retired" class="button file-button" :class="{ disabled: !!busy }">
-            {{ busy === doc.kind ? (doc.recognizable ? '正在辨識…' : '正在上傳…') : doc.uploaded ? '重新上傳' : '上傳相片' }}
-            <input type="file" accept="image/png,image/jpeg" :disabled="!!busy" :aria-label="`上傳${doc.label}相片`" @change="upload(doc, $event)" />
+            {{ busy === doc.kind ? (doc.recognizable ? '正在處理…' : '正在上傳…') : doc.uploaded ? '重新上傳' : '上傳相片／PDF' }}
+            <input type="file" accept="image/png,image/jpeg,application/pdf" :disabled="!!busy" :aria-label="`上傳${doc.label}`" @change="upload(doc, $event)" />
           </label>
         </div>
       </article>
     </div>
     <p v-else class="cell-sub">正在載入證件…</p>
-    <Modal :open="!!preview" :title="preview ? `${preview.label} · 原件` : ''" sub="上傳的原件相片；請逐欄對照車輛資料。" :width="760" close-on-overlay @close="preview = null">
-      <p v-if="preview?.loading">正在載入原件…</p>
-      <img v-else-if="preview" class="document-image" :src="preview.src" :alt="`${preview.label}原件`" />
-    </Modal>
+    <FilePreviewModal :open="!!preview" :title="preview ? `${preview.label} · 原件` : ''" sub="上傳的原件；請逐欄對照車輛資料。" :path="preview?.path" :mime="preview?.mime" :file-name="preview?.label" @close="preview = null" @error="emit('error', $event)" />
   </section>
 </template>
 

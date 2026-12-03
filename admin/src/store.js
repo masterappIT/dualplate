@@ -433,7 +433,7 @@ function navigate(id) {
   notice.value = "";
 }
 const viewPath = { dashboard: '/today', customers: '/customers', plates: '/plates', business: '/business', rentals: '/rentals', fees: '/fees', filings: '/filings', reports: '/reports', settings: '/settings', 'new-request': '/requests/new' };
-let syncingRoute = false;
+let syncingRoute = false, routeSyncSeq = 0;
 const routeReady = ref(false);
 router.isReady().then(() => { routeReady.value = true; });
 watch([view, () => selectedCustomer.value?.id, () => selectedPlate.value?.id, () => selectedVehicle.value?.id, () => selected.value?.id], ([target]) => {
@@ -444,18 +444,47 @@ watch([view, () => selectedCustomer.value?.id, () => selectedPlate.value?.id, ()
 watch([() => router.currentRoute.value.fullPath, account, routeReady], async () => {
   const { name, params } = router.currentRoute.value;
   if (!account.value || !routeReady.value || name === 'login') return;
+  const seq = ++routeSyncSeq;
   syncingRoute = true;
   try {
-    await refresh();
-    if (name === 'customer-detail') {
-      selectedCustomer.value = customers.value.find(item => String(item.id) === String(params.id)) || null;
-      if (!selectedCustomer.value) throw new Error('找不到客戶');
-    } else if (name === 'plate-detail' && !await openPlate({ id: params.id })) throw new Error('找不到牌照');
-    else if (name === 'vehicle-detail' && !await openVehicle({ id: params.id })) throw new Error('找不到車輛');
-    else if (name === 'request-detail' && !await openRequest({ id: params.id })) throw new Error('找不到工單');
+    const refreshTask = refresh();
+    if (name === 'plate-detail') {
+      if (String(selectedPlate.value?.id || '') !== String(params.id)) {
+        const ok = await openPlate({ id: params.id });
+        if (seq !== routeSyncSeq) return;
+        if (!ok) throw new Error('找不到牌照');
+      }
+      await refreshTask;
+    } else if (name === 'vehicle-detail') {
+      if (String(selectedVehicle.value?.id || '') !== String(params.id)) {
+        const ok = await openVehicle({ id: params.id });
+        if (seq !== routeSyncSeq) return;
+        if (!ok) throw new Error('找不到車輛');
+      }
+      await refreshTask;
+    } else if (name === 'request-detail') {
+      if (String(selected.value?.id || '') !== String(params.id)) {
+        const ok = await openRequest({ id: params.id });
+        if (seq !== routeSyncSeq) return;
+        if (!ok) throw new Error('找不到工單');
+      }
+      await refreshTask;
+    } else {
+      await refreshTask;
+      if (seq !== routeSyncSeq) return;
+      if (name === 'customer-detail') {
+        selectedCustomer.value = customers.value.find(item => String(item.id) === String(params.id)) || null;
+        if (!selectedCustomer.value) throw new Error('找不到客戶');
+      }
+    }
+    if (seq !== routeSyncSeq) return;
     view.value = name === 'today' ? 'dashboard' : name === 'report-detail' ? 'reports' : ['customer-detail', 'plate-detail', 'vehicle-detail', 'request-detail'].includes(name) ? name : name || 'dashboard';
-  } catch (cause) { showError(cause); view.value = 'dashboard'; await router.replace('/today'); }
-  finally { syncingRoute = false; }
+  } catch (cause) {
+    if (seq !== routeSyncSeq) return;
+    showError(cause); view.value = 'dashboard'; await router.replace('/today');
+  } finally {
+    if (seq === routeSyncSeq) syncingRoute = false;
+  }
 }, { immediate: true });
 function showSuccess(message) {
   error.value = "";
@@ -754,6 +783,10 @@ async function createVehicle() {
   }
 }
 async function createInspection() {
+  if (!form.value.jurisdiction) {
+    error.value = "請選擇驗車地區（香港、內地或澳門）";
+    return;
+  }
   try {
     await api("/inspections", "POST", {
       ...form.value,
@@ -802,7 +835,9 @@ watch(modal, (value) => {
             ? { customerId: selectedCustomer.value?.id || "", route: "粵港" }
             : value === "customer"
               ? { kind: "個人" }
-              : {};
+              : value === "inspection"
+                ? { jurisdiction: selectedVehicle.value?.route === "粵澳" ? "澳門" : "香港" }
+                : {};
   }
 });
 watch(

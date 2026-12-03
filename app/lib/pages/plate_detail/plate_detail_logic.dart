@@ -294,10 +294,12 @@ String usageNote(J summary, List<dynamic> arrangements, Object? rentalOptions) {
 }
 
 // 車輛證件上傳後的提示
-String docToast(Object? doc, Object? r) => !truthy(at(doc, 'recognizable'))
-    ? '已上傳'
-    : truthy(at(r, 'recognitionFailed'))
-        ? '已上傳，未能辨識，請手動填寫'
-        : listOf(at(r, 'applied')).isNotEmpty
-            ? '已讀出並填入${listOf(at(r, 'applied')).map((a) => jsString(at(a, 'label'))).join('、')}'
-            : '已上傳，請對照核對';
+String docToast(Object? doc, Object? r) => at(r, 'mime') == 'application/pdf'
+    ? 'PDF 原件已上傳'
+    : !truthy(at(doc, 'recognizable'))
+        ? '已上傳'
+        : truthy(at(r, 'recognitionFailed'))
+            ? '已上傳，未能辨識，請手動填寫'
+            : listOf(at(r, 'applied')).isNotEmpty
+                ? '已讀出並填入${listOf(at(r, 'applied')).map((a) => jsString(at(a, 'label'))).join('、')}'
+                : '已上傳，請對照核對';

@@ -25,6 +25,7 @@ const vehicleColumns = { vin: ['vin', '車架號碼'], brand: ['brand', '品牌'
 // 內地行駛證的註冊日期是內地註冊，不是港澳首次註冊，不填進車輛資料
 const fillable = { cn_licence: ['vin'], hk_licence: ['vin'], hk_registration: ['vin', 'brand', 'model', 'manufacturedYear', 'firstRegisteredOn'], mo_registration: ['vin', 'brand', 'model', 'manufacturedYear', 'firstRegisteredOn'] }
 const MAX_BYTES = 3500000
+const MAX_PDF_BYTES = 5 * 1024 * 1024
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const one = (sql, ...params) => db.prepare(sql).get(...params)
@@ -65,7 +66,7 @@ function documentsView(vehicle) {
     documents: kindsFor(vehicle).map(([code, kind]) => {
       const row = rows.find(item => item.kind === code), stored = parseFields(row)
       const fields = kind.recognize && row ? Object.entries(stored.fieldStatus || {}).map(([key, status]) => ({ key, label: fieldLabels[key] || key, value: status.value || '', status: status.status })) : []
-      return { kind: code, label: kind.label(vehicle), hint: kind.hint, recognizable: kind.recognize, primary: !!kind.primary, uploaded: !!row, uploadedAt: row?.uploaded_at || null, uploadedByName: row?.uploaded_by_name || '', fields }
+      return { kind: code, label: kind.label(vehicle), hint: kind.hint, recognizable: kind.recognize, primary: !!kind.primary, uploaded: !!row, mime: row?.mime || '', uploadedAt: row?.uploaded_at || null, uploadedByName: row?.uploaded_by_name || '', fields }
     }),
     checks: documentChecks(vehicle, rows)
   }
@@ -158,23 +159,27 @@ export async function vehicleDocumentRoutes(req, res, url, user, { json, fail, p
     if (method !== 'GET') return fail(res, 405, '不支援此操作'), true
     const row = one('SELECT mime, data FROM vehicle_documents WHERE vehicle_id=? AND kind=?', vehicle.id, code)
     if (!row) return fail(res, 404, '尚未上傳此證件'), true
-    res.writeHead(200, { 'content-type': row.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
+    res.writeHead(200, { 'content-type': row.mime, 'content-disposition': 'inline', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
     return res.end(Buffer.from(row.data)), true
   }
 
   if (method !== 'POST') return fail(res, 405, '不支援此操作'), true
   if (vehicle.retired_on) return fail(res, 400, '這部車已換走，保留作記錄，不可再上傳證件'), true
   const body = await parseBody(req)
-  if (!isObject(body) || typeof body.image !== 'string') return fail(res, 400, '請上傳 JPG 或 PNG 圖片'), true
-  const matched = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(body.image)
-  if (!matched) return fail(res, 400, '請上傳 JPG 或 PNG 圖片'), true
+  if (!isObject(body) || typeof body.image !== 'string') return fail(res, 400, '請上傳 JPG、PNG 圖片或 PDF 文件'), true
+  const matched = /^data:(image\/(?:jpeg|png)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(body.image)
+  if (!matched) return fail(res, 400, '請上傳 JPG、PNG 圖片或 PDF 文件'), true
+  const mime = matched[1], isPdf = mime === 'application/pdf'
   const bytes = Buffer.from(matched[2], 'base64')
-  if (!bytes.length || bytes.length > MAX_BYTES) return fail(res, 400, '圖片不可超過 3.5 MB'), true
-  const signature = matched[1] === 'image/png' ? bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) : bytes[0] === 0xff && bytes[1] === 0xd8
-  if (!signature) return fail(res, 400, '圖片內容與格式不符，請重新拍攝'), true
+  const limit = isPdf ? MAX_PDF_BYTES : MAX_BYTES
+  if (!bytes.length || bytes.length > limit) return fail(res, 400, isPdf ? 'PDF 文件不可超過 5 MB' : '圖片不可超過 3.5 MB'), true
+  const signature = isPdf ? bytes.subarray(0, 4).toString('latin1') === '%PDF'
+    : mime === 'image/png' ? bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    : bytes[0] === 0xff && bytes[1] === 0xd8
+  if (!signature) return fail(res, 400, isPdf ? 'PDF 檔案內容與格式不符，請重新選擇' : '圖片內容與格式不符，請重新拍攝'), true
 
   let recognized = { fields: {}, fieldStatus: {} }, recognitionFailed = false
-  if (kind.recognize) {
+  if (kind.recognize && !isPdf) {
     try { recognized = await recognizeVehicleDocument(bytes, code) } catch (error) { recognitionFailed = true; console.error('Vehicle document OCR failed:', error.message) }
   }
   let applied = []
@@ -183,10 +188,10 @@ export async function vehicleDocumentRoutes(req, res, url, user, { json, fail, p
     // 辨識期間車輛可能被改過，重新讀取再填
     const fresh = { ...one('SELECT * FROM vehicles WHERE id=?', vehicle.id), tenant_id: vehicle.tenant_id }
     db.prepare('INSERT INTO vehicle_documents(vehicle_id,kind,mime,data,fields_json,uploaded_by,uploaded_by_name,uploaded_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(vehicle_id,kind) DO UPDATE SET mime=excluded.mime,data=excluded.data,fields_json=excluded.fields_json,uploaded_by=excluded.uploaded_by,uploaded_by_name=excluded.uploaded_by_name,uploaded_at=excluded.uploaded_at')
-      .run(vehicle.id, code, matched[1], bytes, JSON.stringify(recognized), user.id, user.name || '', now())
-    if (kind.recognize && !recognitionFailed) applied = applyRecognized({ vehicle: fresh, kind: code, recognized, user })
+      .run(vehicle.id, code, mime, bytes, JSON.stringify(recognized), user.id, user.name || '', now())
+    if (kind.recognize && !isPdf && !recognitionFailed) applied = applyRecognized({ vehicle: fresh, kind: code, recognized, user })
     db.exec('COMMIT')
   } catch (error) { db.exec('ROLLBACK'); throw error }
   const updated = one('SELECT * FROM vehicles WHERE id=?', vehicle.id)
-  return json(res, 200, { kind: code, uploaded: true, recognitionFailed, fieldStatus: recognized.fieldStatus, applied, vehicle: updated, ...documentsView({ ...updated, tenant_id: vehicle.tenant_id }) }), true
+  return json(res, 200, { kind: code, mime, uploaded: true, recognitionFailed, fieldStatus: recognized.fieldStatus, applied, vehicle: updated, ...documentsView({ ...updated, tenant_id: vehicle.tenant_id }) }), true
 }

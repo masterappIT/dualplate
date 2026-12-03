@@ -101,14 +101,17 @@ function plateFor(user, plateId) {
 function plateDetail(user, plateId) {
   const item = plateFor(user, plateId)
   if (!item) return null
+  const isStaff = ['admin', 'staff'].includes(user.role)
   const images = query('SELECT side,mime,data FROM approval_card_images WHERE plate_asset_id=?', item.id)
   // node:sqlite 讀出的圖片是 Uint8Array，要先轉成 Buffer 才能編成 base64（否則變成「255,216,…」，後台原件顯示不出）
-  const imageValue = x => ['admin', 'staff'].includes(user.role) ? `data:${x.mime};base64,${Buffer.from(x.data).toString('base64')}` : true
-  const companyStatuses = ['admin', 'staff'].includes(user.role) && item.group_id ? query('SELECT c.id,c.jurisdiction,c.name,c.name_en,c.status,c.status_changed_on FROM companies c JOIN company_groups g ON g.id=c.group_id AND g.tenant_id=c.tenant_id WHERE c.tenant_id=? AND c.group_id=? AND g.customer_id=? ORDER BY c.jurisdiction,c.name', user.tenant_id, item.group_id, item.customer_id) : []
+  const imageValue = x => isStaff ? `data:${x.mime};base64,${Buffer.from(x.data).toString('base64')}` : true
+  const companyStatuses = isStaff && item.group_id ? query('SELECT c.id,c.jurisdiction,c.name,c.name_en,c.registration_no,c.company_number,c.incorporated_on,c.taxpayer_type,c.filing_cycle,c.status,c.status_changed_on FROM companies c JOIN company_groups g ON g.id=c.group_id AND g.tenant_id=c.tenant_id WHERE c.tenant_id=? AND c.group_id=? AND g.customer_id=? ORDER BY c.jurisdiction,c.name', user.tenant_id, item.group_id, item.customer_id) : []
   const warnings = companyStatuses.filter(company => company.jurisdiction === '內地' && ['已註銷', '註銷中'].includes(company.status)).map(company => company.status === '已註銷' ? '內承單位已註銷' : '內承單位註銷中')
   // 客戶表示不再續期：員工在牌照頁看到，到期提醒已停止
-  if (['admin', 'staff'].includes(user.role) && item.stopped_on) warnings.push(`客戶表示不再續期（${item.stopped_on} · ${item.stop_reason || '未說明'}），到期提醒已停止`)
-  return { ...item, cardData: cardData(item.card_data), rentals: query('SELECT * FROM plate_rentals WHERE plate_asset_id=? ORDER BY created_at DESC', item.id), rentalContracts: query('SELECT id,renter_name,renter_vehicle_plate,starts_on,ends_on,rent_amount,currency,collection_mode,status FROM rental_contracts WHERE plate_asset_id=? ORDER BY starts_on DESC', item.id), cardImages: Object.fromEntries(images.map(x => [x.side, imageValue(x)])), companyStatuses, warnings: [...new Set(warnings)] }
+  if (isStaff && item.stopped_on) warnings.push(`客戶表示不再續期（${item.stopped_on} · ${item.stop_reason || '未說明'}），到期提醒已停止`)
+  const requests = isStaff ? query("SELECT id,service_code,route,title,status,stage,due_on,created_at,updated_at,completed_at FROM requests WHERE plate_asset_id=? AND customer_id=? ORDER BY CASE WHEN status IN ('已完成','已取消') THEN 1 ELSE 0 END, updated_at DESC", item.id, item.customer_id) : []
+  const fees = user.role === 'admin' ? query('SELECT id,kind,description,currency,amount,due_on,voided,COALESCE((SELECT SUM(amount) FROM fee_payments WHERE fee_item_id=fee_items.id),0) paid FROM fee_items WHERE tenant_id=? AND plate_asset_id=? ORDER BY voided, COALESCE(due_on, incurred_on) DESC', user.tenant_id, item.id) : []
+  return { ...item, cardData: cardData(item.card_data), rentals: query('SELECT * FROM plate_rentals WHERE plate_asset_id=? ORDER BY created_at DESC', item.id), rentalContracts: query('SELECT id,renter_name,renter_vehicle_plate,starts_on,ends_on,rent_amount,currency,collection_mode,status FROM rental_contracts WHERE plate_asset_id=? ORDER BY starts_on DESC', item.id), cardImages: Object.fromEntries(images.map(x => [x.side, imageValue(x)])), companyStatuses, requests, fees, warnings: [...new Set(warnings)] }
 }
 function plateSummary(item, tenantId) {
   const tracked = query('SELECT code,expires_on FROM tracked_items WHERE tenant_id=? AND owner_type=? AND owner_id=? AND code IN (?,?) ORDER BY code', tenantId, 'plate', item.id, 'hk_crp', 'mo_permit')
@@ -811,8 +814,9 @@ export const server = http.createServer(async (req, res) => {
       if (!vehicleFor(user, b.vehicleId)) return fail(res, 404, '車輛不存在')
       if (b.requestId) { const parent = one('SELECT vehicle_id FROM requests WHERE id=?', b.requestId); if (!parent || parent.vehicle_id !== b.vehicleId) return fail(res, 400, '案件與車輛不相符') }
       if (b.sourceId && !sources.some(s => s.id === b.sourceId)) return fail(res, 400, '官方來源不存在')
+      if (b.jurisdiction !== undefined && b.jurisdiction !== null && b.jurisdiction !== '' && !['香港', '內地', '澳門'].includes(b.jurisdiction)) return fail(res, 400, '驗車地區無效（請選擇香港、內地或澳門）')
       const inspectionId = id()
-      db.prepare('INSERT INTO inspections VALUES (?,?,?,?,?,?,?,?,?)').run(inspectionId, b.vehicleId, b.requestId || null, clean(b.title, 160), '待預約', clean(b.appointmentOn, 20) || null, null, clean(b.sourceId, 60) || null, clean(b.notes, 1000))
+      db.prepare('INSERT INTO inspections(id,vehicle_id,request_id,title,status,appointment_on,result_on,source_id,notes,jurisdiction) VALUES (?,?,?,?,?,?,?,?,?,?)').run(inspectionId, b.vehicleId, b.requestId || null, clean(b.title, 160), '待預約', clean(b.appointmentOn, 20) || null, null, clean(b.sourceId, 60) || null, clean(b.notes, 1000), clean(b.jurisdiction, 10) || null)
       return json(res, 201, one('SELECT * FROM inspections WHERE id=?', inspectionId))
     }
     const inspectionMatch = path.match(/^\/api\/inspections\/([^/]+)$/)
@@ -821,7 +825,9 @@ export const server = http.createServer(async (req, res) => {
       const existing = one('SELECT * FROM inspections WHERE id=?', inspectionMatch[1]); if (!existing || !vehicleFor(user, existing.vehicle_id)) return fail(res, 404, '驗車項目不存在')
       const b = await parseBody(req)
       if (b.status && !['待預約', '已預約', '檢驗中', '合格', '不合格', '不適用'].includes(b.status)) return fail(res, 400, '驗車狀態無效')
-      db.prepare('UPDATE inspections SET status=?,appointment_on=?,result_on=?,notes=? WHERE id=?').run(clean(b.status, 40) || existing.status, clean(b.appointmentOn, 20) || existing.appointment_on, clean(b.resultOn, 20) || existing.result_on, clean(b.notes, 1000) || existing.notes, existing.id)
+      if (b.jurisdiction !== undefined && b.jurisdiction !== null && b.jurisdiction !== '' && !['香港', '內地', '澳門'].includes(b.jurisdiction)) return fail(res, 400, '驗車地區無效（請選擇香港、內地或澳門）')
+      const jurisdiction = b.jurisdiction === undefined ? existing.jurisdiction : (clean(b.jurisdiction, 10) || null)
+      db.prepare('UPDATE inspections SET status=?,appointment_on=?,result_on=?,notes=?,jurisdiction=? WHERE id=?').run(clean(b.status, 40) || existing.status, clean(b.appointmentOn, 20) || existing.appointment_on, clean(b.resultOn, 20) || existing.result_on, clean(b.notes, 1000) || existing.notes, jurisdiction, existing.id)
       return json(res, 200, one('SELECT * FROM inspections WHERE id=?', existing.id))
     }
     return fail(res, 404, '找不到此頁')

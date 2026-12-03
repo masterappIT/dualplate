@@ -11,10 +11,11 @@ import Field from '../ui/Field.vue'
 import Modal from '../ui/Modal.vue'
 import StampMark from '../ui/StampMark.vue'
 import Tag from '../ui/Tag.vue'
+import FilePreviewModal from './FilePreviewModal.vue'
 import { floatBarEnter, floatBarLeave } from '../../composables/motion'
 
 const props = defineProps({ customerId: { type: String, default: '' } })
-const { customers, showSuccess } = useAdminStore()
+const { customers, showSuccess, showError } = useAdminStore()
 const kinds = { annual: '年費', service: '代辦費', gov_fee: '政府規費', advance: '代墊', rent_commission: '租金管理費' }
 // 手動新增不可選租金管理費（由系統在代收租金入帳時自動產生）
 const manualKinds = Object.fromEntries(Object.entries(kinds).filter(([kind]) => kind !== 'rent_commission'))
@@ -23,7 +24,8 @@ const filters = ref({ customerId: '', kind: '', status: '', overdue: false })
 const data = ref({ items: [], totals: { amount: {}, paid: {}, outstanding: {} } })
 const loading = ref(false), error = ref(''), busy = ref(false), formError = ref(''), stamp = ref(false)
 const dialog = ref(''), target = ref(null), form = ref({}), billing = ref(null), billingCustomerId = ref('')
-const proofFile = ref(null), paymentTarget = ref(null)
+const proofFile = ref(null), paymentTarget = ref(null), previewProof = ref(null)
+function viewProof(payment) { previewProof.value = { title: `${payment.fee.description} · 收款憑證`, fileName: `收款憑證-${payment.paidOn}`, path: `/fees/${encodeURIComponent(payment.fee.id)}/payments/${encodeURIComponent(payment.id)}/proof` } }
 const eligibleCustomers = computed(() => customers.value.filter(item => !item.is_self))
 const selectedCustomerId = computed(() => props.customerId || filters.value.customerId)
 const columns = computed(() => [
@@ -147,7 +149,7 @@ async function saveBilling() {
       </DataTable>
     </template>
   </section>
-  <section v-if="paymentRows.length" class="panel table-panel"><div class="panel-head"><div><h2>收款記錄</h2><p>每筆收款均可追溯，錯誤記錄可撤銷。</p></div></div><DataTable :columns="[{ key: 'description', title: '項目' }, { key: 'paidOn', title: '日期' }, { key: 'amount', title: '收款金額', align: 'right' }, { key: 'method', title: '方式' }, { key: 'actions', title: '操作' }]" :data="paymentRows"><template #cell-description="{ row }">{{ row.fee.description }}</template><template #cell-amount="{ row }"><span class="num">{{ rentMoney(row.amount, row.fee.currency) }}</span></template><template #cell-actions="{ row }"><Button v-if="row.fee.kind !== 'rent_commission'" size="sm" variant="text" @click="removePayment(row.fee, row)">撤銷收款</Button><span v-else class="muted-dash">—</span></template></DataTable></section>
+  <section v-if="paymentRows.length" class="panel table-panel"><div class="panel-head"><div><h2>收款記錄</h2><p>每筆收款均可追溯，錯誤記錄可撤銷。</p></div></div><DataTable :columns="[{ key: 'description', title: '項目' }, { key: 'paidOn', title: '日期' }, { key: 'amount', title: '收款金額', align: 'right' }, { key: 'method', title: '方式' }, { key: 'actions', title: '操作' }]" :data="paymentRows"><template #cell-description="{ row }">{{ row.fee.description }}</template><template #cell-amount="{ row }"><span class="num">{{ rentMoney(row.amount, row.fee.currency) }}</span></template><template #cell-actions="{ row }"><div class="fee-actions"><Button v-if="row.hasProof" size="sm" variant="text" @click="viewProof(row)">查看憑證</Button><Button v-if="row.fee.kind !== 'rent_commission'" size="sm" variant="text" @click="removePayment(row.fee, row)">撤銷收款</Button><span v-else-if="!row.hasProof" class="muted-dash">—</span></div></template></DataTable></section>
   <Teleport to="body"><Transition :css="false" @enter="floatBarEnter" @leave="floatBarLeave"><div v-if="selected.length && !dialog" class="float-bar fee-bulk-bar" role="region" aria-label="批量收款"><span class="float-bar-count">已選 <b class="tnum">{{ selected.length }}</b> 筆</span><span class="float-bar-sep" aria-hidden="true" /><template v-if="payable.length"><span class="num">尚未收 {{ amounts(payableTotals) }}</span><Button variant="primary" @click="open('batch-pay')">一次記收款（{{ payable.length }} 筆）</Button></template><span v-else class="cell-sub">所選收費都已收妥或已作廢</span><Button variant="text" size="sm" @click="selected = []">取消選擇</Button></div></Transition></Teleport>
   <div v-if="stamp" class="fee-stamp"><StampMark text="已收款" :play="stamp" /><Button size="sm" variant="text" @click="stamp = false">關閉</Button></div>
   <Modal :open="!!dialog" :title="{ fee: '新增收費', edit: '編輯收費', payment: '記收款', 'batch-pay': '一次記收款', void: '作廢收費', billing: '年費設定', plan: '新增分期', revoke: '撤銷收款' }[dialog]" @close="dialog = ''">
@@ -162,4 +164,5 @@ async function saveBilling() {
     <p v-if="formError" class="error" role="alert">{{ formError }}</p>
     <template #footer><Button @click="dialog = ''">取消</Button><Button variant="primary" :loading="busy" :disabled="dialog === 'billing' && !form.annualAmount" @click="dialog === 'revoke' ? confirmRevoke() : dialog === 'billing' ? saveBilling() : save()">{{ dialog === 'revoke' ? '確認撤銷' : '確認儲存' }}</Button></template>
   </Modal>
+  <FilePreviewModal :open="!!previewProof" :title="previewProof?.title" :file-name="previewProof?.fileName" :path="previewProof?.path" @close="previewProof = null" @error="showError" />
 </template>

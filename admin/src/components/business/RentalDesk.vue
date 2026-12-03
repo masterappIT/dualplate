@@ -1,7 +1,7 @@
 <script setup>
 // 出租第 B 輪管理端：承租方上傳的憑證待確認、代收結算、合約範本。
 import { ref, computed, watch } from 'vue'
-import { api, privateFile, rentMoney } from '../../api'
+import { api, rentMoney } from '../../api'
 import Button from '../ui/Button.vue'
 import Tag from '../ui/Tag.vue'
 import Select from '../ui/Select.vue'
@@ -12,6 +12,7 @@ import DataTable from '../ui/DataTable.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import StampMark from '../ui/StampMark.vue'
 import FormDialog from './FormDialog.vue'
+import FilePreviewModal from './FilePreviewModal.vue'
 
 const props = defineProps({ tab: String })
 const emit = defineEmits(['saved', 'error', 'changed'])
@@ -19,10 +20,10 @@ const money = (value, currency) => rentMoney(Math.abs(value || 0), currency)
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong' }).format(new Date())
 
 // ── 待確認憑證 ──
-const uploads = ref([]), loading = ref(false), rejecting = ref(null), reason = ref(''), saving = ref(false)
+const uploads = ref([]), loading = ref(false), rejecting = ref(null), reason = ref(''), saving = ref(false), previewItem = ref(null)
 async function loadUploads() { loading.value = true; try { uploads.value = await api('/renter-uploads') } catch (cause) { emit('error', cause) } finally { loading.value = false } }
 const pending = computed(() => uploads.value.filter(item => item.status === '待確認'))
-async function preview(item) { try { window.open(URL.createObjectURL(await privateFile(`/renter-uploads/${item.id}/file`)), '_blank', 'noopener') } catch (cause) { emit('error', cause) } }
+function preview(item) { previewItem.value = { title: `${item.renterName} · ${item.period} 轉帳憑證`, fileName: `${item.renterName}-${item.period}-憑證`, path: `/renter-uploads/${item.id}/file` } }
 async function confirmUpload(item) {
   saving.value = true
   try { await api(`/renter-uploads/${item.id}/confirm`, 'POST', {}); emit('saved', `${item.period} 已登記收款 ${money(item.amount, item.currency)}`); emit('changed'); await loadUploads() } catch (cause) { emit('error', cause) } finally { saving.value = false }
@@ -66,6 +67,7 @@ watch(period, loadSettlement)
     <FormDialog :open="Boolean(rejecting)" title="要求承租方重交" :sub="rejecting ? `${rejecting.renterName} · ${rejecting.period}` : ''" :saving="saving" submit-text="送出要求" layout="stack" @close="rejecting = null" @submit="reject">
       <Field label="原因（承租方會在頁面看到）" required><TextInput v-model="reason" multiline placeholder="例如：金額與本期租金不符" /></Field>
     </FormDialog>
+    <FilePreviewModal :open="!!previewItem" :title="previewItem?.title" :file-name="previewItem?.fileName" :path="previewItem?.path" @close="previewItem = null" @error="emit('error', $event)" />
   </section>
 
   <section v-else-if="tab === 'settlement'" class="panel table-panel">

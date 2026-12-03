@@ -68,7 +68,7 @@
       <section class="panel table-panel">
         <div class="panel-head"><div><h2>客戶上傳的文件</h2><p>逐份確認；全部已確認後由員工決定是否完成步驟。</p></div></div>
         <p v-if="attachmentError" class="error" role="alert">{{ attachmentError }} <Button size="sm" @click="loadAttachments">重試</Button></p>
-        <template v-else><p v-if="allConfirmed" class="attachment-confirmed"><StampMark text="已收妥" :play="stampPlay" /> 客戶文件已齊</p><DataTable :columns="attachmentColumns" :data="attachments" :loading="attachmentLoading" :min-width="760" empty-text="尚未收到文件，請提醒客戶在客戶端上傳。"><template #cell-fileName="{ row }"><Button variant="text" size="sm" :loading="openingFile === row.id" @click="openAttachment(row)">{{ row.fileName }}</Button></template><template #cell-taskId="{ row }">{{ selected.tasks?.find(task => task.id === row.taskId)?.title || '未指定步驟' }}</template><template #cell-size="{ row }"><span class="num file-size">{{ formatSize(row.size) }}</span></template><template #cell-createdAt="{ row }"><span class="num">{{ formatTime(row.createdAt) }}</span></template><template #cell-status="{ row }"><Tag :tone="attachmentTone(row.status)">{{ row.status }}</Tag><small v-if="row.reviewNote" class="attachment-note">{{ row.reviewNote }}</small></template><template #cell-actions="{ row }"><div class="attachment-actions"><Button v-if="row.status !== '已確認'" size="sm" :loading="reviewing === row.id" @click="reviewAttachment(row, '已確認')">確認收妥</Button><Button v-if="row.status !== '需重交'" size="sm" variant="text" :disabled="!!reviewing" @click="reuploadTarget = row; reviewNote = ''; reviewError = ''">要求重交</Button></div></template></DataTable></template>
+        <template v-else><p v-if="allConfirmed" class="attachment-confirmed"><StampMark text="已收妥" :play="stampPlay" /> 客戶文件已齊</p><DataTable :columns="attachmentColumns" :data="attachments" :loading="attachmentLoading" :min-width="760" empty-text="尚未收到文件，請提醒客戶在客戶端上傳。"><template #cell-fileName="{ row }"><Button variant="text" size="sm" @click="openAttachment(row)">{{ row.fileName }}</Button></template><template #cell-taskId="{ row }">{{ selected.tasks?.find(task => task.id === row.taskId)?.title || '未指定步驟' }}</template><template #cell-size="{ row }"><span class="num file-size">{{ formatSize(row.size) }}</span></template><template #cell-createdAt="{ row }"><span class="num">{{ formatTime(row.createdAt) }}</span></template><template #cell-status="{ row }"><Tag :tone="attachmentTone(row.status)">{{ row.status }}</Tag><small v-if="row.reviewNote" class="attachment-note">{{ row.reviewNote }}</small></template><template #cell-actions="{ row }"><div class="attachment-actions"><Button v-if="row.status !== '已確認'" size="sm" :loading="reviewing === row.id" @click="reviewAttachment(row, '已確認')">確認收妥</Button><Button v-if="row.status !== '需重交'" size="sm" variant="text" :disabled="!!reviewing" @click="reuploadTarget = row; reviewNote = ''; reviewError = ''">要求重交</Button></div></template></DataTable></template>
       </section>
       <section class="panel">
         <div class="panel-head">
@@ -149,6 +149,7 @@
           </div>
         </div>
         <div v-for="g in selectedGuidance" :key="g.label" class="guidance">
+          <Tag v-if="g.jurisdiction" :tone="g.jurisdiction === '內地' ? 'info' : 'neutral'">{{ g.jurisdiction }}</Tag>
           <span class="badge" :class="g.state === 'required' ? 'amber' : ''">{{
             g.state === "required"
               ? "須辦"
@@ -183,11 +184,11 @@
   <Modal :open="completionOpen" title="更新到期日" sub="結案前核對證件到期日與司機登記；也可略過。" @close="completionOpen = false"><p v-if="selected?.service_code === 'vehicle_change'">換車後請到牌照詳情核對並更新批文卡。</p><div v-for="entry in deadlineEntries" :key="entry.code" class="record-row"><Field :label="entry.label"><DateInput v-model="entry.expiresOn" :label="entry.label" /></Field></div><template v-if="selected?.service_code === 'driver_change'"><p v-if="!selected.plate_asset_id">工單尚未關聯牌照，請先關聯牌照才可更新司機登記。</p><template v-else><Field label="主司機"><Select v-model="completionDrivers.main" :options="completionDriverOptions" /></Field><Field label="副司機一"><Select v-model="completionDrivers.deputies[0]" :options="completionDriverOptions" /></Field><Field label="副司機二"><Select v-model="completionDrivers.deputies[1]" :options="completionDriverOptions" /></Field><div v-for="driver in selectedCompletionDrivers" :key="driver.id"><strong>{{ driver.name }} · 證件到期</strong><div v-for="document in driver.documents" :key="document.code" class="record-row"><Field :label="document.name"><DateInput v-model="completionDriverDates[`${driver.id}:${document.code}`]" :label="document.name" /></Field></div></div><p>更新司機登記會先儲存到牌照；結案若失敗，登記仍會保留。</p></template></template><RequestFees v-if="completionOpen && user()?.role === 'admin' && !isSelfCustomer" ref="requestFees" :expected="selected?.expectedFees || []" :basis="selected?.feeBasis || ''" /><p v-if="completionError" role="alert" class="error">{{ completionError }}</p><template #footer><Button @click="completionOpen = false">返回</Button><Button :disabled="completionSaving" @click="finish(true)">略過更新並結案</Button><Button variant="primary" :loading="completionSaving" :disabled="!deadlineEntries.some(item => item.expiresOn) && selected?.service_code !== 'driver_change' || selected?.service_code === 'driver_change' && !selected.plate_asset_id" @click="finish(false)">更新並結案</Button></template></Modal>
   <Modal :open="cancelOpen" title="取消工單" @close="cancelOpen = false"><Field label="取消原因" required><TextInput v-model="cancelReason" multiline /></Field><template #footer><Button @click="cancelOpen = false">返回</Button><Button variant="primary" :disabled="!cancelReason.trim()" @click="cancelRequest">確認取消</Button></template></Modal>
   <Modal :open="!!reuploadTarget" title="要求重交文件" :sub="reuploadTarget?.fileName" @close="reuploadTarget = null"><Field label="重交原因" required><TextInput v-model="reviewNote" multiline placeholder="告訴客戶需要修正甚麼" /></Field><p v-if="reviewError" class="error" role="alert">{{ reviewError }}</p><template #footer><Button @click="reuploadTarget = null">取消</Button><Button variant="primary" :loading="!!reviewing" :disabled="!reviewNote.trim()" @click="reviewAttachment(reuploadTarget, '需重交')">送出要求</Button></template></Modal>
-  <Modal :open="!!previewUrl" :title="previewName" @close="closePreview"><img v-if="previewUrl" :src="previewUrl" :alt="previewName" class="attachment-preview" /></Modal>
+  <FilePreviewModal :open="!!previewFile" :title="previewFile?.title" :file-name="previewFile?.fileName" :mime="previewFile?.mime" :path="previewFile?.path" @close="previewFile = null" @error="showError" />
 </template>
 <script setup>
-import { computed, ref, onMounted, watch, onBeforeUnmount } from 'vue'
-import { api, user, privateFile, dateTime } from '../api'
+import { computed, ref, onMounted, watch } from 'vue'
+import { api, user, dateTime } from '../api'
 import Tag from '../components/ui/Tag.vue'
 import Modal from '../components/ui/Modal.vue'
 import DateInput from '../components/ui/DateInput.vue'
@@ -201,6 +202,7 @@ import KeyValue from '../components/ui/KeyValue.vue'
 import DataTable from '../components/ui/DataTable.vue'
 import StampMark from '../components/ui/StampMark.vue'
 import RequestFees from '../components/business/RequestFees.vue'
+import FilePreviewModal from '../components/business/FilePreviewModal.vue'
 // 把某一步交給客戶提供資料（或改回我們處理）：客戶端會收到通知，並在辦理進度直接上傳
 const clientTask = ref(null), clientDocs = ref(''), clientSaving = ref(false), clientError = ref('')
 function askClient(task) { clientTask.value = task; clientDocs.value = (task.documents || []).join('\n'); clientError.value = '' }
@@ -240,7 +242,7 @@ const allStepsDone = computed(() => Boolean(selected.value?.tasks?.length) && ![
 const isSelfCustomer = computed(() => customers.value.find(customer => customer.id === selected.value?.customer_id)?.is_self)
 const completionDrivers = ref({ main: '', deputies: ['', ''] }), completionDriverOptions = ref([]), completionDriverRecords = ref([]), completionDriverDates = ref({})
 const selectedCompletionDrivers = computed(() => completionDriverRecords.value.filter(driver => [completionDrivers.value.main, ...completionDrivers.value.deputies].includes(driver.id)))
-const attachments = ref([]), attachmentLoading = ref(false), attachmentError = ref(''), reviewing = ref(''), openingFile = ref(''), reuploadTarget = ref(null), reviewNote = ref(''), reviewError = ref(''), previewUrl = ref(''), previewName = ref(''), stampPlay = ref(false)
+const attachments = ref([]), attachmentLoading = ref(false), attachmentError = ref(''), reviewing = ref(''), reuploadTarget = ref(null), reviewNote = ref(''), reviewError = ref(''), previewFile = ref(null), stampPlay = ref(false)
 const attachmentColumns = [{ key: 'fileName', title: '檔名' }, { key: 'taskId', title: '步驟', minWidth: 144 }, { key: 'size', title: '大小', align: 'right', minWidth: 80 }, { key: 'createdAt', title: '上傳時間', align: 'right' }, { key: 'status', title: '狀態' }, { key: 'actions', title: '操作' }]
 const allConfirmed = computed(() => attachments.value.length > 0 && attachments.value.every(item => item.status === '已確認'))
 const attachmentTone = status => ({ '待確認': 'warning', '已確認': 'ok', '需重交': 'danger' })[status] || 'neutral'
@@ -249,9 +251,7 @@ const formatTime = value => value ? dateTime(value) : '—'
 async function loadAttachments() { if (!selected.value?.id) return; attachmentLoading.value = true; attachmentError.value = ''; try { attachments.value = await api(`/requests/${selected.value.id}/attachments`) } catch (error) { attachments.value = []; attachmentError.value = `未能取得客戶文件：${error.message}` } finally { attachmentLoading.value = false } }
 watch(() => selected.value?.id, () => { attachments.value = []; loadAttachments() }, { immediate: true })
 async function reviewAttachment(item, status) { if (!item || reviewing.value) return; reviewing.value = item.id; reviewError.value = ''; try { const updated = await api(`/requests/${selected.value.id}/attachments/${item.id}`, 'PATCH', { status, reviewNote: status === '需重交' ? reviewNote.value.trim() : '' }); attachments.value = attachments.value.map(row => row.id === item.id ? updated : row); reuploadTarget.value = null; if (updated.allConfirmed) { stampPlay.value = true; showSuccess('客戶文件已齊') } else showSuccess(status === '已確認' ? '文件已確認收妥' : '已通知客戶重交') } catch (error) { reviewError.value = error.message; showError(error) } finally { reviewing.value = '' } }
-async function openAttachment(item) { const tab = item.mime === 'application/pdf' ? window.open('', '_blank') : null; openingFile.value = item.id; try { if (item.mime === 'application/pdf' && !tab) throw new Error('瀏覽器阻擋新分頁，請允許彈出視窗後重試。'); const blob = await privateFile(`/requests/${selected.value.id}/attachments/${item.id}/file`); const fileUrl = URL.createObjectURL(blob); if (tab) { tab.opener = null; tab.location.href = fileUrl; setTimeout(() => URL.revokeObjectURL(fileUrl), 60000) } else if (item.mime.startsWith('image/')) { closePreview(); previewUrl.value = fileUrl; previewName.value = item.fileName } else { URL.revokeObjectURL(fileUrl); throw new Error('此文件格式無法預覽。') } } catch (error) { tab?.close(); showError(error) } finally { openingFile.value = '' } }
-function closePreview() { if (previewUrl.value) URL.revokeObjectURL(previewUrl.value); previewUrl.value = ''; previewName.value = '' }
-onBeforeUnmount(closePreview)
+function openAttachment(item) { previewFile.value = { title: item.fileName, fileName: item.fileName, mime: item.mime, path: `/requests/${selected.value.id}/attachments/${item.id}/file` } }
 onMounted(async () => { try { staff.value = user()?.role === 'admin' ? await api('/staff') : [{ id: user()?.id, name: user()?.name, active: true }] } catch (error) { showError(error) } })
 const statusOptions = ['待開始', '進行中', '待客戶提供', '已完成', '已取消']
 // 標題下和摘要都顯示同一個牌照：內地＋香港／澳門車牌；沒有關聯牌照時用車輛車牌
@@ -259,7 +259,19 @@ const headerPlate = computed(() => selected.value?.plateAsset ? [selected.value.
 // 狀態色：待開始灰、進行中藍、待客戶提供橙、已完成綠、已取消灰
 const statusBadge = { 新要求: 'gray', 待開始: 'gray', 進行中: 'blue', 待收件: 'blue', 待客戶提供: 'amber', 待客戶配合: 'amber', 已完成: 'success', 已取消: 'gray' }
 const stageOptions = computed(() => ['待內部受理', ...(selected.value?.plan?.stages || [])])
-const deadlineChoices = computed(() => ({ renewal: [{ code: 'approval', label: '批文卡有效期', ownerType: 'plate' }, { code: selected.value?.route === '粵澳' ? 'mo_permit' : 'hk_crp', label: 'CRP／澳門通行證', ownerType: 'plate' }], inspection: [{ code: 'inspection', label: '驗車到期日', ownerType: 'vehicle' }], filing: [{ code: 'customs_filing', label: '海關及邊檢備案到期日', ownerType: 'plate' }] }))
+const deadlineChoices = computed(() => ({
+  renewal: [
+    { code: 'approval', label: '批文卡有效期', ownerType: 'plate' },
+    { code: selected.value?.route === '粵澳' ? 'mo_permit' : 'hk_crp', label: 'CRP／澳門通行證', ownerType: 'plate' }
+  ],
+  inspection: [
+    { code: 'inspection', label: '內地驗車／檢驗標誌到期日', ownerType: 'vehicle' },
+    selected.value?.route === '粵澳'
+      ? { code: 'mo_inspection', label: '澳門車輛定期檢驗到期日', ownerType: 'vehicle' }
+      : { code: 'hk_licence', label: '香港車輛牌照到期日（年檢後續牌）', ownerType: 'vehicle' }
+  ],
+  filing: [{ code: 'customs_filing', label: '海關及邊檢備案到期日', ownerType: 'plate' }]
+}))
 async function saveProgress() { if (editRequest.value.status === '已完成') { deadlineEntries.value = (deadlineChoices.value[selected.value.service_code] || []).filter(item => item.ownerType === 'vehicle' ? selected.value.vehicle_id : selected.value.plate_asset_id).map(item => ({ ...item, expiresOn: '' })); completionError.value = ''; completionDriverOptions.value = []; completionDriverRecords.value = []; completionDriverDates.value = {}; completionOpen.value = true; if (selected.value.service_code === 'driver_change' && selected.value.plate_asset_id) { try { const [plate, drivers] = await Promise.all([api(`/plates/${selected.value.plate_asset_id}/drivers`), api(`/drivers?customerId=${encodeURIComponent(selected.value.customer_id)}`)]); completionDriverRecords.value = drivers; completionDriverDates.value = Object.fromEntries(drivers.flatMap(driver => driver.documents.map(document => [`${driver.id}:${document.code}`, document.expiresOn || '']))); completionDriverOptions.value = [{ value: '', label: '不登記' }, ...drivers.map(driver => ({ value: driver.id, label: driver.name }))]; completionDrivers.value = { main: plate.drivers.find(driver => driver.role === '主')?.driverId || '', deputies: [...plate.drivers.filter(driver => driver.role === '副').map(driver => driver.driverId), '', ''].slice(0, 2) } } catch (error) { completionError.value = `未能取得司機名單：${error.message}` } } return } if (editRequest.value.status === '已取消') { cancelOpen.value = true; return } await saveRequest() }
 async function finish(skipDeadlineUpdate) {
   if (completionSaving.value) return

@@ -321,12 +321,32 @@ test('只支援列表 GET、上傳 POST、原件 GET', async () => {
   assert.equal((await request(`/vehicles/${vehicleId}/documents/cn_ctpl`, 'DELETE')).status, 405)
   assert.equal((await request(`/vehicles/${vehicleId}/documents/cn_ctpl/image`, 'POST', {})).status, 405)
 })
-test('上傳內容無效時拒絕：空白、null、陣列、錯誤類型、非圖片、格式不符', async () => {
+test('上傳內容無效時拒絕：空白、null、陣列、錯誤類型、不支援格式、檔頭不符', async () => {
   const { vehicleId } = makeVehicle()
-  const bad = [undefined, {}, { image: '' }, { image: '   ' }, { image: null }, { image: ['x'] }, { image: 123 }, { image: 'data:application/pdf;base64,JVBERi0=' }, { image: 'data:image/png;base64,' }, { image: `data:image/jpeg;base64,${tinyPng.split(',')[1]}` }]
+  const bad = [undefined, {}, { image: '' }, { image: '   ' }, { image: null }, { image: ['x'] }, { image: 123 }, { image: 'data:text/plain;base64,aGVsbG8=' }, { image: 'data:application/pdf;base64,aGVsbG8=' }, { image: 'data:image/png;base64,' }, { image: `data:image/jpeg;base64,${tinyPng.split(',')[1]}` }]
   for (const body of bad) assert.equal((await request(`/vehicles/${vehicleId}/documents/cn_ctpl`, 'POST', body)).status, 400, JSON.stringify(body))
   for (const body of [null, []]) assert.equal((await request(`/vehicles/${vehicleId}/documents/cn_ctpl`, 'POST', body)).status >= 400, true, JSON.stringify(body))
   assert.equal(state.db.prepare('SELECT COUNT(*) count FROM vehicle_documents WHERE vehicle_id=?').get(vehicleId).count, 0)
+})
+test('車輛證件支援上傳與下載 PDF（不跑 OCR，回傳 application/pdf）', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'PDF1001' })
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF')
+  const uploaded = await upload(vehicleId, 'cn_licence', `data:application/pdf;base64,${pdf.toString('base64')}`)
+  assert.equal(uploaded.status, 200)
+  assert.equal(uploaded.body.mime, 'application/pdf')
+  assert.deepEqual(uploaded.body.applied, [])
+  const item = uploaded.body.documents.find(doc => doc.kind === 'cn_licence')
+  assert.equal(item.uploaded, true); assert.equal(item.mime, 'application/pdf')
+  const downloaded = await request(`/vehicles/${vehicleId}/documents/cn_licence/image`)
+  assert.equal(downloaded.status, 200)
+  assert.equal(downloaded.headers['content-type'], 'application/pdf')
+  assert.equal(downloaded.headers['content-disposition'], 'inline')
+  assert.deepEqual(Buffer.from(downloaded.raw), pdf)
+})
+test('超過 5 MB 的 PDF 車輛證件被拒', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'PDF1002' })
+  const big = Buffer.alloc(5 * 1024 * 1024 + 100, 0x20); big.write('%PDF')
+  assert.equal((await upload(vehicleId, 'cn_ctpl', `data:application/pdf;base64,${big.toString('base64')}`)).status, 400)
 })
 test('超過 3.5 MB 的圖片被拒', async () => {
   const { vehicleId } = makeVehicle()
@@ -475,4 +495,32 @@ test('重複按登記只建立一部車', async () => {
   const plateId = makePlate({ local: 'XY3333' })
   await request(`/plate-assets/${plateId}/vehicle`, 'POST'); await request(`/plate-assets/${plateId}/vehicle`, 'POST')
   assert.equal(state.db.prepare("SELECT COUNT(*) count FROM vehicles WHERE customer_id=? AND plate='XY3333'").get(state.customer).count, 1)
+})
+
+// ── 驗車地區區分與香港滿 6 年提示 ──
+test('驗車任務支援區分香港、內地、澳門地區，並拒絕無效地區', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'HK6001' })
+  const hk = await request('/inspections', 'POST', { vehicleId, title: '香港年檢', jurisdiction: '香港' })
+  assert.equal(hk.status, 201); assert.equal(hk.body.jurisdiction, '香港')
+  const cn = await request('/inspections', 'POST', { vehicleId, title: '內地 6 年上線驗車', jurisdiction: '內地' })
+  assert.equal(cn.status, 201); assert.equal(cn.body.jurisdiction, '內地')
+  const bad = await request('/inspections', 'POST', { vehicleId, title: '無效地區驗車', jurisdiction: '日本' })
+  assert.equal(bad.status, 400)
+})
+test('驗車任務可更新地區，未填地區仍相容', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'HK6002' })
+  const created = await request('/inspections', 'POST', { vehicleId, title: '相容驗車' })
+  assert.equal(created.status, 201); assert.equal(created.body.jurisdiction, null)
+  const updated = await request(`/inspections/${created.body.id}`, 'PATCH', { jurisdiction: '內地' })
+  assert.equal(updated.status, 200); assert.equal(updated.body.jurisdiction, '內地')
+  assert.equal((await request(`/inspections/${created.body.id}`, 'PATCH', { jurisdiction: '無效' })).status, 400)
+})
+test('香港私家車製造年份滿 6 年時，驗車指引標示須辦香港年檢', async () => {
+  const { vehicleId } = makeVehicle({ plate: 'HK6003' })
+  state.db.prepare('UPDATE vehicles SET manufactured_year=2018 WHERE id=?').run(vehicleId)
+  const detail = await request(`/vehicles/${vehicleId}`)
+  const hkRule = detail.body.inspectionGuidance.find(item => item.sourceId === 'HK-VEHICLE-EXAM')
+  assert.equal(hkRule.jurisdiction, '香港')
+  assert.equal(hkRule.state, 'required')
+  assert.match(hkRule.label, /已滿 6 年/)
 })

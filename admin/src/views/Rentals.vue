@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, privateFile, rentCents, rentMoney, user } from '../api'
+import { api, rentCents, rentMoney, user } from '../api'
 import { useAdminStore } from '../store'
 import { confirm } from '../composables/confirm'
 import PageHeader from '../components/ui/PageHeader.vue'
@@ -19,6 +19,7 @@ import Segmented from '../components/ui/Segmented.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import RenterLink from '../components/business/RenterLink.vue'
 import RentalDesk from '../components/business/RentalDesk.vue'
+import FilePreviewModal from '../components/business/FilePreviewModal.vue'
 
 const route = useRoute(), router = useRouter()
 const isAdmin = user()?.role === 'admin'
@@ -27,7 +28,7 @@ const { customers, plates, companyRecords, refresh, showSuccess, showError } = u
 const deskTab = ref(route.query.tab && ['uploads', 'settlement', 'template'].includes(route.query.tab) ? route.query.tab : 'contracts')
 const contracts = ref([]), loading = ref(true), listError = ref(''), selected = ref(null), detailError = ref(''), busy = ref(false)
 // 從客戶頁「查看出租」過來：先篩選那位客戶
-const status = ref(''), customerId = ref(String(route.query.customerId || '')), dialog = ref(''), formError = ref(''), receiptFile = ref(null), proofBusy = ref(false)
+const status = ref(''), customerId = ref(String(route.query.customerId || '')), dialog = ref(''), formError = ref(''), receiptFile = ref(null)
 const invoice = ref(null), receipt = ref({ receivedOn: today(), amount: '', receivedBy: '', notes: '' })
 const termination = ref({ endedOn: today(), reason: '' })
 const form = ref({})
@@ -114,11 +115,9 @@ async function unreceive(item) {
   catch (error) { showError(error) }
   finally { busy.value = false }
 }
-async function proof(item) {
-  proofBusy.value = true
-  try { const blob = await privateFile(`/rent-invoices/${item.id}/proof`); const url = URL.createObjectURL(blob); window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60000) }
-  catch (error) { showError(error) }
-  finally { proofBusy.value = false }
+const previewProof = ref(null)
+function proof(item) {
+  previewProof.value = { title: `${item.period} 租金收款憑證`, fileName: `租金憑證-${item.period}`, path: `/rent-invoices/${item.id}/proof` }
 }
 async function terminate() {
   formError.value = !termination.value.reason.trim() ? '請填寫終止原因' : !termination.value.endedOn ? '請填寫終止日期' : ''
@@ -161,7 +160,7 @@ onMounted(load)
         <template #cell-amount="{ row }">{{ rentMoney(row.amount, selected.currency) }}</template>
         <template #cell-receivedAmount="{ row }">{{ row.receivedOn ? rentMoney(row.receivedAmount, selected.currency) : '—' }}<small v-if="row.receivedBy">{{ row.receivedBy }} · {{ row.receivedOn }}</small></template>
         <template #cell-status="{ row }"><Tag :tone="tone(row.status)">{{ row.status }}</Tag></template>
-        <template #cell-action="{ row }"><div class="rental-actions"><button v-if="!['作廢', '已收'].includes(row.status)" class="text-button" @click="openReceipt(row)">登記收款</button><button v-if="row.receivedOn" class="text-button" :disabled="busy" @click="unreceive(row)">撤銷</button><button v-if="row.hasProof" class="text-button" :disabled="proofBusy" @click="proof(row)">查看憑證</button></div></template>
+        <template #cell-action="{ row }"><div class="rental-actions"><button v-if="!['作廢', '已收'].includes(row.status)" class="text-button" @click="openReceipt(row)">登記收款</button><button v-if="row.receivedOn" class="text-button" :disabled="busy" @click="unreceive(row)">撤銷</button><button v-if="row.hasProof" class="text-button" @click="proof(row)">查看憑證</button></div></template>
       </DataTable>
       <RenterLink :contract-id="selected.id" :renter-name="selected.renter.name" @saved="showSuccess" @error="showError" />
     </template>
@@ -180,6 +179,7 @@ onMounted(load)
     <Field label="收款日期" required><DateInput v-model="receipt.receivedOn" label="收款日期" /></Field><Field :label="`收款金額（${selected?.currency} 元）`" required><TextInput v-model="receipt.amount" type="number" /></Field><Field label="收款方"><Select v-model="receipt.receivedBy" :options="['代辦公司', '客戶']" /></Field><Field label="轉帳憑證（JPG／PNG／PDF，最多 5 MB）"><input type="file" accept="image/jpeg,image/png,application/pdf" @change="readProof" /></Field><Field label="備註"><TextInput v-model="receipt.notes" multiline /></Field><p v-if="formError" class="error" role="alert">{{ formError }}</p>
   </FormDialog>
   <FormDialog :open="dialog === 'terminate'" title="終止合約" layout="stack" :saving="busy" submit-text="確認終止" @close="dialog = ''" @submit="terminate"><Field label="終止日期" required><DateInput v-model="termination.endedOn" label="終止日期" /></Field><Field label="終止原因" required><TextInput v-model="termination.reason" multiline /></Field><p v-if="formError" class="error" role="alert">{{ formError }}</p></FormDialog>
+  <FilePreviewModal :open="!!previewProof" :title="previewProof?.title" :file-name="previewProof?.fileName" :path="previewProof?.path" @close="previewProof = null" @error="showError" />
   </template>
 </template>
 <style scoped>

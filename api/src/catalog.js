@@ -52,12 +52,24 @@ export const services = [
 
 export function inspectionGuidance(vehicle = {}, serviceCode) {
   const results = []
-  if (serviceCode === 'vehicle_change' && String(vehicle.plate || '').startsWith('粵Z')) results.push({ label: '粵Z 換車：新車驗車及內地交強險', state: 'required', sourceId: 'GD-WEB-2026' })
-  if (vehicle.origin === '內地' && vehicle.route === '粵港') results.push({ label: '首次來港的內地企業私家車，或車齡滿六年的內地公務／企業私家車：香港檢驗', state: 'conditional', sourceId: 'HK-MAINLAND-CHECKLIST' })
-  if (vehicle.origin === '香港' && vehicle.type === '私家車') results.push({ label: '香港車輛牌照續期：按製造年份核對六年或以上私家車年檢', state: 'conditional', sourceId: 'HK-VEHICLE-EXAM' })
-  if (vehicle.origin === '澳門' && serviceCode === 'new_application') results.push({ label: '粵澳新申請：按廣東省公安廳流程核對驗車', state: 'conditional', sourceId: 'GD-NEW-MO' })
-  if (vehicle.origin === '澳門') results.push({ label: '澳門定期檢驗：日期由交通事務局按註冊日訂定，照通知填寫；逾期須繳逾期費，超過限期未驗會被取消註冊', state: 'required', sourceId: 'MO-INSPECTION' })
-  if (vehicle.origin === '澳門') results.push({ label: '澳門行車稅：每年一月至三月繳交，由客戶自理', state: 'required', sourceId: 'MO-VEHICLE-TAX' })
-  if (!results.length) results.push({ label: '此類型驗車要求尚未由現有官方來源確定，需人工核實', state: 'review', sourceId: null })
+  const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric' }).format(new Date()))
+  const mfgYear = Number(vehicle.manufactured_year || 0)
+  if (serviceCode === 'vehicle_change' && String(vehicle.plate || '').startsWith('粵Z')) results.push({ jurisdiction: '內地', label: '粵Z 換車：新車內地驗車及內地交強險', state: 'required', sourceId: 'GD-WEB-2026' })
+  if (vehicle.origin === '內地' && vehicle.route === '粵港') results.push({ jurisdiction: '香港', label: '首次來港的內地企業私家車，或車齡滿六年的內地公務／企業私家車：香港檢驗', state: 'conditional', sourceId: 'HK-MAINLAND-CHECKLIST' })
+  if (vehicle.origin === '香港' && vehicle.type === '私家車') {
+    const overSix = mfgYear > 1900 && year - mfgYear >= 6
+    results.push({
+      jurisdiction: '香港',
+      label: overSix
+        ? `香港年檢：製造年份 ${mfgYear}（已滿 6 年），香港車輛牌照續期前須先辦香港年檢`
+        : '香港車輛牌照續期：按製造年份核對六年或以上私家車年檢（續牌前 4 個月內辦理）',
+      state: overSix ? 'required' : 'conditional',
+      sourceId: 'HK-VEHICLE-EXAM'
+    })
+  }
+  if (vehicle.origin === '澳門' && serviceCode === 'new_application') results.push({ jurisdiction: '內地', label: '粵澳新申請：按廣東省公安廳流程核對內地驗車', state: 'conditional', sourceId: 'GD-NEW-MO' })
+  if (vehicle.origin === '澳門') results.push({ jurisdiction: '澳門', label: '澳門定期檢驗：日期由交通事務局按註冊日訂定，照通知填寫；逾期須繳逾期費，超過限期未驗會被取消註冊', state: 'required', sourceId: 'MO-INSPECTION' })
+  if (vehicle.origin === '澳門') results.push({ jurisdiction: '澳門', label: '澳門行車稅：每年一月至三月繳交，由客戶自理', state: 'required', sourceId: 'MO-VEHICLE-TAX' })
+  if (!results.length) results.push({ jurisdiction: '', label: '此類型驗車要求尚未由現有官方來源確定，需人工核實', state: 'review', sourceId: null })
   return results
 }

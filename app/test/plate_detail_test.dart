@@ -668,6 +668,7 @@ void main() {
       await open(tester);
       await tapText(tester, '車輛與證件');
       await tapText(tester, '上傳');
+      await tapText(tester, '拍照或選相片');
       expect(calls('POST', '/vehicles/v1/documents/license').length, 1);
       expect(find.text('已上傳，請對照核對'), findsOneWidget);
       await finish(tester);

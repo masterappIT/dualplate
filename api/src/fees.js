@@ -172,7 +172,7 @@ export async function feeRoutes(req, res, url, user, { json, fail, parseBody }) 
     } catch (failure) { db.exec('ROLLBACK'); throw failure }
     return json(res, 200, { paid: fees.length, items: fees.map(fee => feeView(feeFor(tenant, fee.id))) }), true
   }
-  const feeMatch = path.match(/^\/api\/fees(?:\/([^/]+)(?:\/(void|payments)(?:\/([^/]+))?)?)?$/)
+  const feeMatch = path.match(/^\/api\/fees(?:\/([^/]+)(?:\/(void|payments)(?:\/([^/]+)(?:\/(proof))?)?)?)?$/)
   const billingMatch = path.match(/^\/api\/customers\/([^/]+)\/billing$/)
   const planMatch = path === '/api/installment-plans'
   const quoteMatch = path.match(/^\/api\/quotes(?:\/([^/]+)(?:\/(send|accept|print))?)?$/)
@@ -292,6 +292,13 @@ export async function feeRoutes(req, res, url, user, { json, fail, parseBody }) 
   }
   if (feeMatch[2] === 'payments') {
     if (feeMatch[3]) {
+      if (feeMatch[4] === 'proof') {
+        if (method !== 'GET') return fail(res, 405, '不支援此操作'), true
+        const row = db.prepare('SELECT proof_mime, proof FROM fee_payments WHERE id=? AND fee_item_id=?').get(feeMatch[3], fee.id)
+        if (!row || !row.proof || !row.proof_mime) return fail(res, 404, '沒有收款憑證'), true
+        res.writeHead(200, { 'content-type': row.proof_mime, 'content-disposition': 'inline', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
+        return res.end(Buffer.from(row.proof)), true
+      }
       if (method !== 'DELETE') return fail(res, 405, '不支援此操作'), true
       if (fee.kind === 'rent_commission') return fail(res, 400, '租金管理費隨租金收款撤銷'), true
       const removed = db.prepare('DELETE FROM fee_payments WHERE id=? AND fee_item_id=?').run(feeMatch[3], fee.id).changes
