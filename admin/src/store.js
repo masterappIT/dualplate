@@ -1,4 +1,4 @@
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import {
   LayoutDashboard,
   FolderKanban,
@@ -23,6 +23,7 @@ import {
   ReceiptText,
   Calculator,
   FileSpreadsheet,
+  Smartphone,
 } from "@lucide/vue";
 import { api, save, clear, user } from "./api";
 import { router } from './router';
@@ -37,6 +38,7 @@ const navigation = [
   { id: "fees", name: "收費", icon: ReceiptText, adminOnly: true },
   { id: "filings", name: "報帳報稅", icon: Calculator, adminOnly: true },
   { id: "reports", name: "月報", icon: FileSpreadsheet },
+  { id: "versions", name: "客戶端版本", icon: Smartphone, adminOnly: true },
   { id: "settings", name: "設定", icon: Settings2 },
 ];
 const account = ref(user()),
@@ -432,14 +434,22 @@ function navigate(id) {
   error.value = "";
   notice.value = "";
 }
-const viewPath = { dashboard: '/today', customers: '/customers', plates: '/plates', business: '/business', rentals: '/rentals', fees: '/fees', filings: '/filings', reports: '/reports', settings: '/settings', 'new-request': '/requests/new' };
+const viewPath = { dashboard: '/today', customers: '/customers', plates: '/plates', business: '/business', rentals: '/rentals', fees: '/fees', filings: '/filings', reports: '/reports', versions: '/versions', settings: '/settings', 'new-request': '/requests/new' };
 let syncingRoute = false, routeSyncSeq = 0;
 const routeReady = ref(false);
 router.isReady().then(() => { routeReady.value = true; });
 watch([view, () => selectedCustomer.value?.id, () => selectedPlate.value?.id, () => selectedVehicle.value?.id, () => selected.value?.id], ([target]) => {
   if (syncingRoute) return;
   const path = viewPath[target] || (target === 'customer-detail' && selectedCustomer.value && `/customers/${selectedCustomer.value.id}`) || (target === 'plate-detail' && selectedPlate.value && `/plates/${selectedPlate.value.id}`) || (target === 'vehicle-detail' && selectedVehicle.value && `/vehicles/${selectedVehicle.value.id}`) || (target === 'request-detail' && selected.value && `/requests/${selected.value.id}`);
-  if (path && router.currentRoute.value.path !== path && !(target === 'settings' && router.currentRoute.value.path.startsWith('/settings/')) && !(target === 'reports' && router.currentRoute.value.path.startsWith('/reports/'))) router.push(path);
+  if (path && router.currentRoute.value.path !== path && !(target === 'settings' && router.currentRoute.value.path.startsWith('/settings/')) && !(target === 'reports' && router.currentRoute.value.path.startsWith('/reports/'))) {
+    router.push(path).then(failure => {
+      if (!failure) return;
+      const name = String(router.currentRoute.value.name || '');
+      syncingRoute = true;
+      view.value = name === 'today' ? 'dashboard' : name === 'report-detail' ? 'reports' : name || 'dashboard';
+      nextTick(() => { syncingRoute = false; });
+    });
+  }
 });
 watch([() => router.currentRoute.value.fullPath, account, routeReady], async () => {
   const { name, params } = router.currentRoute.value;

@@ -18,6 +18,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/filings', name: 'filings', component: () => import('../views/Filings.vue') },
   { path: '/reports', name: 'reports', component: () => import('../views/Reports.vue') },
   { path: '/reports/:id', name: 'report-detail', component: () => import('../views/ReportDetail.vue') },
+  { path: '/versions', name: 'versions', component: () => import('../views/ClientVersions.vue') },
+  { path: '/settings/versions', redirect: '/versions' },
   { path: '/settings/:tab?', name: 'settings', component: () => import('../views/Settings.vue') },
   ...Object.entries({ dashboard: '/today', overview: '/today', companies: '/customers', vehicles: '/plates', requests: '/business', rules: '/settings/rules', sources: '/settings/sources' }).map(([old, path]) => ({ path: `/${old}`, redirect: path })),
   { path: '/:pathMatch(.*)*', redirect: '/today' },
@@ -27,4 +29,5 @@ export const router = createRouter({ history: createWebHashHistory(), routes })
 router.beforeEach(to => {
   if (to.name === 'login') return user() ? String(to.query.redirect || '/today') : true
   if (!user()) return { path: '/login', query: { redirect: to.fullPath } }
+  if (to.name === 'versions' && user()?.role !== 'admin') return '/today'
 })

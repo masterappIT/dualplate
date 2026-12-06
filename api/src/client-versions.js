@@ -27,7 +27,7 @@ export const PLATFORMS = {
   h5: '網頁版',
 }
 const DEFAULTS = [
-  { platform: 'android', version_name: '1.1.5', version_code: 4, min_version_name: '1.1.5', min_version_code: 4, force_update: 1, download_url: 'https://dualplate.masterappinc.com/download/dualplate.apk', notes: 'Bug Fixed' },
+  { platform: 'android', version_name: '1.1.5', version_code: 4, min_version_name: '1.1.5', min_version_code: 4, force_update: 1, download_url: 'https://dualplate.masterappinc.com/download/dualplate.apk', notes: '優化使用體驗並修復已知問題' },
   { platform: 'ios', version_name: '1.1.5', version_code: 1, min_version_name: '1.1.4', min_version_code: 0, force_update: 0, download_url: '', notes: '' },
   { platform: 'mp_weixin', version_name: '1.1.5', version_code: 1, min_version_name: '1.1.4', min_version_code: 0, force_update: 0, download_url: '', notes: '' },
   { platform: 'h5', version_name: '1.1.5', version_code: 1, min_version_name: '1.1.5', min_version_code: 0, force_update: 0, download_url: '', notes: '' },
@@ -39,6 +39,16 @@ for (const item of DEFAULTS) {
 
 const MAX_APK_BYTES = 120 * 1024 * 1024
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value)
+function compareSemver(a, b) {
+  const pa = String(a || '').split('.').map(s => /^\d+$/.test(s) ? Number(s) : NaN)
+  const pb = String(b || '').split('.').map(s => /^\d+$/.test(s) ? Number(s) : NaN)
+  if (!pa.length || !pb.length || pa.some(Number.isNaN) || pb.some(Number.isNaN)) return null
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
 const apkDir = () => process.env.APK_DIR || '/srv/dualplate/download'
 const apkPath = () => join(apkDir(), 'dualplate.apk')
 let apkHashCache = { path: '', size: 0, mtimeMs: 0, sha256: '' }
@@ -104,9 +114,11 @@ function validateUpdate(platform, body) {
   if (platform === 'ios' && forceUpdate) {
     if (!minVersionName) return { error: '啟用 iOS 強制更新時，請填寫最低可用版本名稱' }
     if (!/^https:\/\/(apps|itunes)\.apple\.com\//i.test(url)) return { error: '啟用 iOS 強制更新時，請填寫正確的 App Store 商店網址' }
+    if ((compareSemver(minVersionName, versionName) ?? 0) > 0) return { error: '最低可用版本不可高於最新版本' }
   }
-  if ((platform === 'mp_weixin' || platform === 'h5') && forceUpdate && !minVersionName) {
-    return { error: '啟用強制更新時，請填寫最低可用版本名稱' }
+  if ((platform === 'mp_weixin' || platform === 'h5') && forceUpdate) {
+    if (!minVersionName) return { error: '啟用強制更新時，請填寫最低可用版本名稱' }
+    if ((compareSemver(minVersionName, versionName) ?? 0) > 0) return { error: '最低可用版本不可高於最新版本' }
   }
   return { versionName, versionCode, minVersionName, minVersionCode, forceUpdate: forceUpdate ? 1 : 0, url, notes }
 }

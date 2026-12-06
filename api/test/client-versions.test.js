@@ -74,6 +74,7 @@ test('更新版本時嚴格驗證欄位與強制更新防呆條件', async () =>
   assert.equal((await sendReq('/api/client-versions/android', 'PUT', { versionName: '', versionCode: 5, forceUpdate: false, url: 'https://a.com/a.apk' })).status, 400)
   assert.equal((await sendReq('/api/client-versions/android', 'PUT', { versionName: '1.1.6', versionCode: 5, minVersionCode: 6, forceUpdate: true, url: 'https://a.com/a.apk' })).status, 400)
   assert.equal((await sendReq('/api/client-versions/ios', 'PUT', { versionName: '1.1.6', minVersionName: '1.1.5', forceUpdate: true, url: 'https://example.com/not-apple' })).status, 400)
+  assert.equal((await sendReq('/api/client-versions/ios', 'PUT', { versionName: '1.1.5', minVersionName: '1.1.6', forceUpdate: true, url: 'https://apps.apple.com/app/id123456' })).status, 400)
   assert.equal((await sendReq('/api/client-versions/ios', 'PUT', { versionName: '1.1.6', minVersionName: '1.1.5', forceUpdate: true, url: 'https://apps.apple.com/app/id123456' })).status, 200)
   assert.equal((await sendReq('/api/client-versions/unknown', 'PUT', { versionName: '1.0.0' })).status, 404)
 })
