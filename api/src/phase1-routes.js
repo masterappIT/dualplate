@@ -128,33 +128,88 @@ export async function phase1Routes(req, res, url, user, h) {
     db.prepare('INSERT INTO companies(id,tenant_id,customer_id,group_id,jurisdiction,name,name_en,registration_no,incorporated_on,taxpayer_type,notes,status,status_changed_on,company_number,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(companyId, ...values, now(), now())
     return send(201, companySummary(company(companyId)))
   }
-  const hkLookupMatch = path.match(/^\/api\/companies\/([^/]+)\/hk-lookup$/)
+  const hkLookupMatch = path === '/api/companies/hk-lookup' ? ['', ''] : path.match(/^\/api\/companies\/([^/]+)\/hk-lookup$/)
   if (hkLookupMatch && method === 'POST') {
-    const item = company(hkLookupMatch[1]); if (!item) return error(404, '公司不存在')
-    if (item.jurisdiction !== '香港') return error(400, '只有香港公司可向公司註冊處查詢')
-    if (!/^\d{8}$/.test(String(item.registration_no || ''))) return error(400, '請先填寫 8 位商業登記號碼')
-    const endpoint = process.env.HK_COMPANY_LOOKUP_URL || 'https://data.cr.gov.hk/cr/api/api/v1/api_builder/json/local/search'
-    const lookupUrl = new URL(endpoint)
-    lookupUrl.searchParams.set('query[0][key1]', 'Brn')
-    lookupUrl.searchParams.set('query[0][key2]', 'equal')
-    lookupUrl.searchParams.set('query[0][key3]', item.registration_no)
-    let response
-    try {
-      response = await fetch(lookupUrl, { signal: AbortSignal.timeout(10000), headers: { accept: 'application/json' } })
-      if (!response.ok) return error(502, `公司註冊處接口回應錯誤（HTTP ${response.status}）`)
-    } catch (lookupError) {
-      if (lookupError.name === 'TimeoutError' || lookupError.name === 'AbortError') return error(504, '公司註冊處查詢逾時，請稍後再試')
-      return error(502, '無法連線公司註冊處，請稍後再試')
+    const item = hkLookupMatch[1] ? company(hkLookupMatch[1]) : null
+    if (hkLookupMatch[1] && !item) return error(404, '公司不存在')
+    if (item && item.jurisdiction !== '香港') return error(400, '只有香港公司可向公司註冊處查詢')
+    const body = await parseBody(req)
+    for (const key of ['registrationNo', 'name', 'nameEn']) {
+      if (body[key] !== undefined && body[key] !== null && typeof body[key] !== 'string') return error(400, '查詢條件無效')
     }
-    let payload
-    try { payload = await response.json() } catch { return error(502, '公司註冊處回傳格式無法辨識') }
-    const records = []
-    const collect = value => { if (Array.isArray(value)) value.forEach(collect); else if (value && typeof value === 'object') { if (value.Brn || value.Chinese_Company_Name || value.English_Company_Name) records.push(value); Object.values(value).forEach(collect) } }
-    collect(payload)
-    const found = records.find(record => String(record.Brn || '').replace(/\D/g, '') === item.registration_no)
-    if (!found) return error(404, '公司註冊處查無此存續公司，請人工核實')
+    const brn = body.registrationNo !== undefined ? clean(body.registrationNo, 32) : clean(item?.registration_no, 32)
+    const name = body.name !== undefined ? clean(body.name, 160) : clean(item?.name, 160)
+    const nameEn = body.nameEn !== undefined ? clean(body.nameEn, 160) : clean(item?.name_en, 160)
+    if (brn && !/^\d{8}$/.test(brn)) return error(400, '商業登記號碼須為 8 位數字')
+    if (!brn && !name && !nameEn) return error(400, '請先填寫 8 位商業登記號碼或公司名稱')
+    const endpoint = process.env.HK_COMPANY_LOOKUP_URL || 'https://data.cr.gov.hk/cr/api/api/v1/api_builder/json/local/search'
+    const queryRegistry = async (key1, key2, key3) => {
+      const lookupUrl = new URL(endpoint)
+      lookupUrl.searchParams.set('query[0][key1]', key1)
+      lookupUrl.searchParams.set('query[0][key2]', key2)
+      lookupUrl.searchParams.set('query[0][key3]', key3)
+      let response
+      try {
+        response = await fetch(lookupUrl, { signal: AbortSignal.timeout(10000), headers: { accept: 'application/json' } })
+        if (!response.ok) return { error: [502, `公司註冊處接口回應錯誤（HTTP ${response.status}）`] }
+      } catch (lookupError) {
+        if (lookupError.name === 'TimeoutError' || lookupError.name === 'AbortError') return { error: [504, '公司註冊處查詢逾時，請稍後再試'] }
+        return { error: [502, '無法連線公司註冊處，請稍後再試'] }
+      }
+      let payload
+      try { payload = await response.json() } catch { return { error: [502, '公司註冊處回傳格式無法辨識'] } }
+      const records = []
+      const collect = value => { if (Array.isArray(value)) value.forEach(collect); else if (value && typeof value === 'object') { if (value.Brn || value.Chinese_Company_Name || value.English_Company_Name) records.push(value); Object.values(value).forEach(collect) } }
+      collect(payload)
+      return { records }
+    }
     const convertDate = value => { const match = String(value || '').match(/^(\d{2})-(\d{2})-(\d{4})$/); return match ? `${match[3]}-${match[2]}-${match[1]}` : null }
-    return send(200, { registrationNo: String(found.Brn || item.registration_no), name: found.Chinese_Company_Name || found.English_Company_Name || item.name, englishName: found.English_Company_Name || '', address: found.Address_of_Registered_Office || '', companyType: found.Company_Type || '', incorporatedOn: convertDate(found.Date_of_Incorporation), redomiciliationDate: convertDate(found['Re-domiciliation_Date']) })
+    const formatRecord = record => ({
+      registrationNo: String(record.Brn || brn || '').trim(),
+      name: record.Chinese_Company_Name || record.English_Company_Name || name || item?.name || '',
+      englishName: record.English_Company_Name || '',
+      address: record.Address_of_Registered_Office || '',
+      companyType: record.Company_Type || '',
+      incorporatedOn: convertDate(record.Date_of_Incorporation),
+      redomiciliationDate: convertDate(record['Re-domiciliation_Date'])
+    })
+    if (brn) {
+      const result = await queryRegistry('Brn', 'equal', brn)
+      if (result.error) return error(...result.error)
+      const found = result.records.find(record => String(record.Brn || '').replace(/\D/g, '') === brn)
+      if (!found) return error(404, '公司註冊處查無此存續公司，請人工核實')
+      const formatted = formatRecord(found)
+      return send(200, { ...formatted, queryBy: 'brn', matches: [formatted] })
+    }
+    const terms = [...new Set([name, nameEn].filter(Boolean))]
+    let records = []
+    for (const mode of ['equal', 'begins_with']) {
+      for (const term of terms) {
+        const result = await queryRegistry('Comp_name', mode, term)
+        if (result.error) return error(...result.error)
+        if (result.records.length) { records = result.records; break }
+      }
+      if (records.length) break
+    }
+    const seen = new Set()
+    const normalize = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
+    const targets = new Set(terms.map(normalize))
+    const matches = []
+    for (const record of records) {
+      const formatted = formatRecord(record)
+      const key = formatted.registrationNo || `${formatted.name}|${formatted.englishName}`
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      matches.push(formatted)
+    }
+    matches.sort((a, b) => {
+      const aExact = targets.has(normalize(a.name)) || targets.has(normalize(a.englishName)) ? 0 : 1
+      const bExact = targets.has(normalize(b.name)) || targets.has(normalize(b.englishName)) ? 0 : 1
+      return aExact - bExact
+    })
+    const top = matches.slice(0, 20)
+    if (!top.length) return error(404, '公司註冊處查無此存續公司，請人工核實')
+    return send(200, { ...top[0], queryBy: 'name', matches: top })
   }
   if (path === '/api/rules' && method === 'GET') return send(200, rules())
   if (path === '/api/rules' && method === 'POST' || /^\/api\/rules\/[^/]+$/.test(path) && method === 'PATCH') {
