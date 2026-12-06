@@ -26,6 +26,8 @@ export async function lookupHkCompany({ body = {}, fallbackBrn = '', fallbackNam
     let response
     try {
       response = await fetch(lookupUrl, { signal: AbortSignal.timeout(10000), headers: { accept: 'application/json' } })
+      // 香港公司註冊處開放數據接口在查無結果時會回傳 HTTP 400 HTML 頁，視為查無資料
+      if (response.status === 400) return { records: [] }
       if (!response.ok) return { status: 502, error: `公司註冊處接口回應錯誤（HTTP ${response.status}）` }
     } catch (lookupError) {
       if (lookupError.name === 'TimeoutError' || lookupError.name === 'AbortError') return { status: 504, error: '公司註冊處查詢逾時，請稍後再試' }
@@ -66,13 +68,11 @@ export async function lookupHkCompany({ body = {}, fallbackBrn = '', fallbackNam
 
   const terms = [...new Set([name, nameEn].filter(Boolean))]
   let records = []
-  for (const mode of ['equal', 'begins_with']) {
-    for (const term of terms) {
-      const result = await queryRegistry('Comp_name', mode, term)
-      if (result.error) return result
-      if (result.records.length) { records = result.records; break }
-    }
-    if (records.length) break
+  for (const term of terms) {
+    // data.cr.gov.hk 的 Comp_name 只支援 begins_with（傳 equal 會回 400）
+    const result = await queryRegistry('Comp_name', 'begins_with', term)
+    if (result.error) return result
+    if (result.records.length) { records = result.records; break }
   }
 
   const seen = new Set()

@@ -25,12 +25,18 @@ before(async () => {
     let matched = []
     if (key1 === 'Brn' && key2 === 'equal') {
       matched = records.filter(item => item.Brn === key3)
-    } else if (key1 === 'Comp_name' && key2 === 'equal') {
-      const needle = key3.trim().toLowerCase()
-      matched = records.filter(item => item.Chinese_Company_Name.toLowerCase() === needle || item.English_Company_Name.toLowerCase() === needle)
     } else if (key1 === 'Comp_name' && key2 === 'begins_with') {
       const needle = key3.trim().toLowerCase()
       matched = records.filter(item => item.Chinese_Company_Name.toLowerCase().startsWith(needle) || item.English_Company_Name.toLowerCase().startsWith(needle))
+    } else {
+      res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' })
+      res.end('<html>400 Error Invalid Request</html>')
+      return
+    }
+    if (!matched.length) {
+      res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' })
+      res.end('<html>400 Error Invalid Request</html>')
+      return
     }
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(matched))
