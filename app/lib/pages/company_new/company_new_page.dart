@@ -128,7 +128,7 @@ class CompanyNewPageState extends State<CompanyNewPage> {
             label('公司名稱'),
             Field(controller: name, placeholder: companyNamePlaceholder(jurisdiction), maxLength: 160),
             if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error, style: ts(Fs.body, weight: w700, color: C.overdue))),
-            if (suggestion.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: LinkText('改用「$suggestion」 ›', onTap: useSuggestion))),
+            if (suggestion.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: LinkText('改用「$suggestion」 ›', wrap: true, onTap: useSuggestion))),
           ]),
         ),
         bottom: 12,

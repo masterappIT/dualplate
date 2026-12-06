@@ -51,7 +51,7 @@ button::after{border:0}
 .note-red{color:var(--overdue)}.note-amber{color:var(--due)}.note-green{color:var(--ok)}.note-gray{color:var(--ink-3)}
 .warn-card{border-color:#EBCF94;background:#FFFBF0}
 /* 狀態標籤：只包住文字；五色＝逾期紅、快到期橙、正常綠、進行中藍、灰 */
-.pill{display:inline-flex;align-items:center;flex:none;align-self:center;border-radius:99px;padding:2px 8px;font-size:var(--fs-cap);font-weight:700;line-height:18px;white-space:nowrap;background:var(--ok-bg);color:var(--ok)}
+.pill{display:inline-flex;align-items:center;flex:none;align-self:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;border-radius:99px;padding:2px 8px;font-size:var(--fs-cap);font-weight:700;line-height:18px;white-space:nowrap;background:var(--ok-bg);color:var(--ok)}
 .pill.amber{background:var(--due-bg);color:var(--due)}.pill.gray{background:var(--muted-bg);color:var(--ink-2)}.pill.red{background:var(--overdue-bg);color:var(--overdue)}.pill.blue{background:var(--active-bg);color:var(--active)}
 /* 客戶自理的事項：客戶自己辦，我們只提醒（灰色小標，不搶眼） */
 .who{display:inline-flex;margin-top:4px;padding:0 6px;border-radius:var(--r-control);font-size:var(--fs-cap);font-weight:700;line-height:20px;background:var(--muted-bg);color:var(--ink-2)}
@@ -61,14 +61,14 @@ button::after{border:0}
 .chip.active{background:var(--jade);color:#fff}
 /* 分段切換（粵港／粵澳、卡片／列表）：全站同一款 */
 .segmented{display:flex;gap:4px;padding:4px;border-radius:var(--r-card);background:var(--muted-bg)}
-.segmented .seg{flex:1;display:flex;align-items:center;justify-content:center;height:36px;padding:0 12px;border-radius:var(--r-control);color:var(--ink-2);font-size:var(--fs-body);font-weight:700;white-space:nowrap}
+.segmented .seg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:center;height:36px;padding:0 12px;border-radius:var(--r-control);color:var(--ink-2);font-size:var(--fs-body);font-weight:700;white-space:nowrap}
 .segmented .seg.on{background:var(--card);color:var(--jade);box-shadow:0 1px 2px rgba(11,59,48,.12)}
 .segmented.inline{display:inline-flex}.segmented.inline .seg{flex:none}
 /* 按鈕：主要 48、次要 44、行內小按鈕 40；每頁最多一個實心主要按鈕 */
 .primary,.secondary,.btn-sm,.btn-line{display:flex;align-items:center;justify-content:center;margin:0;padding:0 16px;border:0;border-radius:var(--r-control);font-weight:700;white-space:nowrap}
 .primary{width:100%;background:var(--jade);color:#fff;font-size:var(--fs-h);height:48px;line-height:48px}
 .secondary{background:var(--jade-soft);color:var(--jade);font-size:var(--fs-h);height:44px;line-height:44px}
-.btn-sm{background:var(--jade-soft);color:var(--jade);font-size:var(--fs-body);height:40px;line-height:40px}
+.btn-sm{flex-shrink:0;background:var(--jade-soft);color:var(--jade);font-size:var(--fs-body);height:40px;line-height:40px}
 .btn-sm.solid{background:var(--jade);color:#fff}
 .primary.danger{background:var(--overdue)}
 .btn-line{background:var(--card);color:var(--jade);border:1px solid var(--rule);font-size:var(--fs-body);height:44px;line-height:42px}

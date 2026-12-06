@@ -924,7 +924,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
             LineTitle(jsString(at(item, 'name'))),
             // .who 和 .pill 都是行內元素，兩個都有時排在同一行
             if (selfTag || pend)
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 if (selfTag) const Who(selfHandled),
                 if (pend) const PendingTag(),
               ]),

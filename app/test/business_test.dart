@@ -140,7 +140,24 @@ void main() {
       expect(style.fontSize, 18.0);
       expect(style.fontWeight, w700);
       expect(style.color, const Color(0xFFF5F5F5));
+      expect(style.decoration, TextDecoration.none);
       expect(find.bySemanticsLabel('內地車牌 粵Z·A123港'), findsOneWidget);
+    });
+    testWidgets('香港徽章在寬容器中緊貼文字不拉滿整行，且可與內地車牌並排', (t) async {
+      await t.pumpWidget(host(const SizedBox(
+        width: 300,
+        child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          PlateChip(plate: '粵Z42G9港', region: '內地'),
+          PlateChip(plate: 'UE 3316', region: '香港'),
+        ]),
+      )));
+      final paints = find.byType(CustomPaint);
+      expect(paints, findsNWidgets(2));
+      final mainlandBox = t.getRect(paints.at(0));
+      final hkBox = t.getRect(paints.at(1));
+      expect(hkBox.width, lessThan(130));
+      expect(hkBox.top, closeTo(mainlandBox.top, 4));
+      expect(hkBox.left, greaterThan(mainlandBox.right));
     });
     testWidgets('sm：內地 76×24', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: '粵ZA123港', region: '內地', size: PlateChipSize.sm)));

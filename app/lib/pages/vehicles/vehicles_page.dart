@@ -260,7 +260,7 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Flexible(
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
+            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               PlateChip(plate: _s(at(p, 'mainlandPlate')), region: '內地'),
               if (truthy(local)) PlateChip(plate: jsString(local), region: at(p, 'route') == '粵澳' ? '澳門' : '香港'),
             ]),
@@ -339,7 +339,7 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
         onTap: closeCard,
         child: Container(
           color: VehiclesStyle.overlay,
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
           alignment: Alignment.center,
           child: LayoutBuilder(builder: (context, box) {
             return AnimatedBuilder(
@@ -356,7 +356,7 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
                 onTap: () {},
                 child: Container(
                   key: const ValueKey('wallet-focus'),
-                  constraints: BoxConstraints(maxWidth: 560, maxHeight: box.maxHeight + 32 - 48),
+                  constraints: BoxConstraints(maxWidth: 560, maxHeight: box.maxHeight),
                   decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.panel), boxShadow: Shadows.float),
                   clipBehavior: Clip.antiAlias,
                   child: SingleChildScrollView(
@@ -364,7 +364,7 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         Flexible(
-                          child: Wrap(spacing: 8, runSpacing: 8, children: [
+                          child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                             PlateChip(plate: _s(p['mainland_plate']), region: '內地'),
                             if (truthy(local)) PlateChip(plate: jsString(local), region: p['route'] == '粵澳' ? '澳門' : '香港'),
                           ]),

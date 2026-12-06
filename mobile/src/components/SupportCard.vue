@@ -8,7 +8,7 @@
       <text class="support-title">線上客服</text>
     </view>
     <text v-else class="support-title">{{ title || '線上客服' }}</text>
-    <text class="subtle intro">{{ intro || (public ? '發訊息給客服，我們會盡快回覆。' : '有問題直接發訊息，可以傳相片和文件。下班後也可以留言，我們上班後回覆。') }}</text>
+    <text class="subtle support-intro">{{ intro || (public ? '發訊息給客服，我們會盡快回覆。' : '有問題直接發訊息，可以傳相片和文件。下班後也可以留言，我們上班後回覆。') }}</text>
     <button :class="public ? 'btn-line' : 'primary'" class="open-btn" @click="open">聯絡客服<text v-if="unread" class="dot num">{{ unread > 99 ? '99+' : unread }}</text></button>
   </view>
 </template>
@@ -34,7 +34,7 @@ function open() { openSupport() }
 .support-icon{width:40px;height:40px;flex:none;border-radius:50%;background:var(--jade-soft);display:flex;align-items:center;justify-content:center}
 .icon{width:22px;height:22px}
 .support-title{display:block;font-size:var(--fs-h);font-weight:800;color:var(--jade-deep)}
-.intro{margin-top:8px}
+.support-intro{margin-top:8px}
 .open-btn{width:100%;margin-top:12px;gap:8px}
 .dot{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--overdue);color:var(--card);font-size:var(--fs-cap);line-height:20px;text-align:center}
 </style>

@@ -4,8 +4,8 @@
     <view v-if="kind === 'mainland' || kind === 'mo'" class="rim" />
     <view v-if="kind !== 'unknown'" class="sheen" />
     <template v-if="kind === 'mainland'">
-      <view class="rivet r-tl" /><view class="rivet r-tr" /><view class="rivet r-bl" /><view class="rivet r-br" />
       <template v-if="isGaMainland">
+        <view class="rivet r-tl" /><view class="rivet r-tr" /><view class="rivet r-bl" /><view class="rivet r-br" />
         <view v-for="(ch, idx) in mainlandChars" :key="idx" class="slot" :style="slotStyle(idx)">
           <text class="ch" :class="isHan(ch) ? 'han' : 'latin'">{{ ch }}</text>
         </view>

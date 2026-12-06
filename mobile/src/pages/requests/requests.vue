@@ -73,7 +73,7 @@ onShow(load)
 </script>
 <style scoped>
 .route-switch{margin-bottom:12px}
-.locked{display:flex;flex-direction:column;gap:8px}.side-label{color:var(--ink-3);font-size:var(--fs-meta);font-weight:700}.plates{display:flex;flex-wrap:wrap;gap:8px}
+.locked{display:flex;flex-direction:column;gap:8px}.side-label{color:var(--ink-3);font-size:var(--fs-meta);font-weight:700}.plates{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .form-title{display:block;font-size:var(--fs-h);font-weight:800;color:var(--jade-deep)}
 .picker{display:flex;align-items:center;justify-content:space-between}.picker.placeholder{color:var(--ink-3)}
 .description{height:96px;line-height:1.5}

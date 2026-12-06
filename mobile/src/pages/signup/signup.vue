@@ -20,7 +20,7 @@
         <input class="field" v-model="password" password placeholder="至少 10 個字元" />
         <text class="field-label">再輸入一次密碼</text>
         <input class="field" v-model="again" password placeholder="再輸入一次" />
-        <text class="line-sub note">請不要使用你在其他網站或服務用的密碼。</text>
+        <text class="subtle note">請不要使用你在其他網站或服務用的密碼。</text>
         <view class="agree-row">
           <wd-checkbox v-model="agree" shape="square">我已閱讀並同意</wd-checkbox>
           <text class="link" @click="openTerms('terms')">服務條款</text><text class="subtle">及</text><text class="link" @click="openTerms('privacy')">私隱聲明</text>

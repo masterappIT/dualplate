@@ -210,7 +210,7 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
     );
   }
 
-  Widget _deadlineRow(String companyId, Map d) {
+  Widget _deadlineRow(String companyId, Map d, {bool isLast = false}) {
     final editable = truthy(d['editable']);
     final selfCompletable = truthy(d['selfCompletable']);
     final code = jsString(d['code']);
@@ -224,7 +224,7 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
         : (truthy(d['detail']) ? jsString(d['detail']) : '');
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.rule))),
+      decoration: isLast ? null : const BoxDecoration(border: Border(bottom: BorderSide(color: C.rule))),
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -335,10 +335,10 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                       ]),
                       const SizedBox(height: 14),
                       Row(children: [
-                        Expanded(child: Btn('修改公司資料', kind: BtnKind.small, solid: true, onTap: () => _set(() => editing = true))),
+                        Expanded(child: Btn('修改公司資料', kind: BtnKind.small, solid: true, expand: true, onTap: () => _set(() => editing = true))),
                         if (!selfManagedMode) ...[
                           const SizedBox(width: 8),
-                          Expanded(child: Btn('委託內容', kind: BtnKind.small, onTap: () => context.push('/scope?id=${Uri.encodeQueryComponent(cid)}'))),
+                          Expanded(child: Btn('委託內容', kind: BtnKind.small, expand: true, onTap: () => context.push('/scope?id=${Uri.encodeQueryComponent(cid)}'))),
                         ],
                       ]),
                     ] else ...[
@@ -356,7 +356,7 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                     const SectionTitle('公司事項', bare: true),
                     const SizedBox(height: 4),
                     if (deadlines.isNotEmpty)
-                      for (final d in deadlines) _deadlineRow(cid, d as Map)
+                      for (var i = 0; i < deadlines.length; i++) _deadlineRow(cid, deadlines[i] as Map, isLast: i == deadlines.length - 1)
                     else
                       const Padding(padding: EdgeInsets.only(top: 6), child: Subtle('目前沒有快到期的事項。')),
                     if (lastCompleted != null && lastCompleted!['companyId'] == cid)
@@ -414,19 +414,27 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       const SectionTitle('每月報帳', bare: true),
                       const SizedBox(height: 10),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final item in filings.take(6))
-                          Container(
-                            width: 96,
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                            decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.control)),
-                            child: Column(children: [
-                              Text(filingMonth(item), style: numStyle(ts(Fs.meta, weight: w700, color: C.ink))),
-                              const SizedBox(height: 4),
-                              Pill(filingWord(item), tone: toneOf(filingTone(item))),
-                            ]),
-                          ),
-                      ]),
+                      for (var rowStart = 0; rowStart < filings.take(6).length; rowStart += 3) ...[
+                        if (rowStart > 0) const SizedBox(height: 8),
+                        Row(children: [
+                          for (var col = 0; col < 3; col++) ...[
+                            if (col > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: rowStart + col < filings.take(6).length
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                                      decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.control)),
+                                      child: Column(children: [
+                                        Text(filingMonth(filings[rowStart + col]), style: numStyle(ts(Fs.meta, weight: w700, color: C.ink))),
+                                        const SizedBox(height: 4),
+                                        Pill(filingWord(filings[rowStart + col]), tone: toneOf(filingTone(filings[rowStart + col]))),
+                                      ]),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ]),
+                      ],
                     ]),
                   ),
                   bottom: 12,
@@ -438,17 +446,18 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     SectionTitle('持有的牌照（${ctx.plates.length}）', bare: true),
                     const SizedBox(height: 4),
-                    for (final p in ctx.plates)
+                    for (var i = 0; i < ctx.plates.length; i++)
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => context.push('/plate-detail?id=${Uri.encodeQueryComponent(jsString(at(p, 'id')))}'),
-                        child: Padding(
+                        onTap: () => context.push('/plate-detail?id=${Uri.encodeQueryComponent(jsString(at(ctx.plates[i], 'id')))}'),
+                        child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: i == ctx.plates.length - 1 ? null : const BoxDecoration(border: Border(bottom: BorderSide(color: C.rule))),
                           child: Row(children: [
                             Expanded(
-                              child: Wrap(spacing: 6, runSpacing: 6, children: [
-                                for (final part in plateParts(at(p, 'label'))) PlateChip(plate: part),
-                                if (plateParts(at(p, 'label')).isEmpty) const Subtle('車牌待補充'),
+                              child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                for (final part in plateParts(at(ctx.plates[i], 'label'))) PlateChip(plate: part),
+                                if (plateParts(at(ctx.plates[i], 'label')).isEmpty) const Subtle('車牌待補充'),
                               ]),
                             ),
                             const Chev(),

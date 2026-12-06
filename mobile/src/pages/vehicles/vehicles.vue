@@ -93,7 +93,7 @@ onShow(load)
 import PlateChip from '../../components/PlateChip.vue'
 </script>
 <style scoped>
-.plates{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.plates{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .view-switch{margin-bottom:16px}.search{margin-top:0}
 .add-plate{width:100%;margin-bottom:16px}
 .empty-library{text-align:center;padding:24px 16px}

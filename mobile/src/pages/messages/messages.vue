@@ -39,7 +39,7 @@ onShow(load)
 .bubble{display:flex;flex-direction:column;max-width:85%;margin-top:12px;padding:10px 12px;border-radius:var(--r-panel);background:var(--card);border:1px solid var(--rule)}
 .from-us{margin-right:auto}.from-you{margin-left:auto;background:var(--jade-soft)}
 .sender{font-size:var(--fs-cap);color:var(--ink-3);font-weight:700}
-.body{margin-top:4px;font-size:var(--fs-body);line-height:1.6;color:var(--ink);white-space:pre-wrap}
+.body{margin-top:4px;font-size:var(--fs-body);line-height:1.6;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
 .composer{margin-top:16px;padding:16px}
 .draft{height:96px;line-height:1.5;width:100%}
 .send{width:100%;margin-top:12px}

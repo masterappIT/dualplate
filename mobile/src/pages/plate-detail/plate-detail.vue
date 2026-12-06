@@ -440,7 +440,7 @@ import StampMark from '../../components/StampMark.vue'
 <style scoped>
 .head-card{display:block;margin:-8px 0 12px}.next-card{margin-top:4px}.next-kicker{display:block;margin-bottom:4px;color:var(--ink-3);font-size:var(--fs-meta);font-weight:700}.next-button{margin-top:12px}.change-button{width:100%;margin-top:12px}.other-title{display:block;margin-top:24px}
 .fold-head{align-items:center;gap:12px}.fold-title{flex:none;font-size:var(--fs-h);font-weight:700;color:var(--ink)}.fold-sum{text-align:right;color:var(--ink-2);font-size:var(--fs-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fold-sum-due{color:var(--due);font-weight:600}.fold-body{margin:-4px 0 12px}
-.register-vehicle{margin-top:12px}.doc-intro{margin-bottom:4px}.doc-check{display:flex;align-items:flex-start;gap:8px;padding:8px 0}.doc-item{padding:12px 0;border-bottom:1px solid var(--rule)}.doc-item:last-child{border-bottom:0}.doc-item .doc-line{align-items:flex-start;padding:0;border-bottom:0}.doc-upload-link{flex:none;padding:2px 0}.doc-bar{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px}
+.register-vehicle{margin-top:12px}.doc-intro{margin-bottom:4px}.doc-check{display:flex;align-items:flex-start;gap:8px;padding:8px 0}.doc-check .pill{align-self:flex-start;margin-top:2px}.doc-check .line-sub{flex:1;min-width:0}.doc-item{padding:12px 0;border-bottom:1px solid var(--rule)}.doc-item:last-child{border-bottom:0}.doc-item .doc-line{align-items:flex-start;padding:0;border-bottom:0}.doc-upload-link{flex:none;padding:2px 0}.doc-bar{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px}
 .head{margin-bottom:16px}.head-plates{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.head-sub{margin-top:8px}
 .actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:4px}.action{width:auto;padding:0 4px}
 .list{padding:4px 16px}
@@ -451,10 +451,10 @@ import StampMark from '../../components/StampMark.vue'
 .more{display:block;padding:12px 0;color:var(--jade);font-size:var(--fs-body);font-weight:700;text-align:center}
 .crossing-card{position:relative;margin-top:12px}.crossing-button{margin-top:16px}.other-date{display:block;text-align:center;padding-top:12px}.crossing-stamp{position:absolute;right:16px;top:-12px;pointer-events:none}
 .approval :deep(.flip-controls){display:none}.flip-switch{margin-top:12px}
-.card-actions{display:flex;gap:8px;margin-top:12px}.card-actions .btn-sm{flex:1}
+.card-actions{display:flex;gap:8px;margin-top:12px}.card-actions .btn-sm{flex:1;min-width:0;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
 .card-editor{margin-top:16px;padding:0 12px 12px;border-radius:var(--r-card);background:var(--paper)}
 .editor-actions{display:flex;gap:8px;margin-top:16px}.editor-actions .btn-sm{flex:1}
-.date-edit{display:flex;align-items:center;gap:8px}.date-spacer{visibility:hidden}
+.date-edit{display:flex;align-items:center;gap:8px;flex-shrink:0}.date-spacer{visibility:hidden}
 /* 自管客戶的「委託我們辦」 */
 .entrust{display:block;margin-top:6px}
 /* 「修改」「已辦好」和佔位一樣寬，日期才對齊 */

@@ -104,9 +104,11 @@ class PlateChip extends StatelessWidget {
                           textScaler: TextScaler.noScaling,
                           style: TextStyle(
                             fontFamily: RegExp('[一-鿿]').hasMatch(chars[i]) ? appSystemFont : 'DIN Alternate',
+                            fontFamilyFallback: fontFallback,
                             fontSize: RegExp('[一-鿿]').hasMatch(chars[i]) ? hanFs : latinFs,
                             fontWeight: w700,
                             height: 1.0,
+                            decoration: TextDecoration.none,
                             color: const Color(0xFFF5F5F5),
                             shadows: const [
                               Shadow(offset: Offset(0, -0.4), color: Color(0x59FFFFFF)),
@@ -140,19 +142,26 @@ class PlateChip extends StatelessWidget {
       excludeSemantics: true,
       child: CustomPaint(
         painter: _PlateChipPainter(kind: kind, radius: radius, rivetSize: rivetSize),
-        child: Container(
+        child: SizedBox(
           height: h,
-          alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(horizontal: kind == PlateKind.unknown ? hPad - 3 : hPad),
-          child: Transform.scale(
-            scaleX: scaleX,
-            child: Text(
-              shown,
-              maxLines: 1,
-              softWrap: false,
-              textScaler: TextScaler.noScaling,
-              style: ts(fs, weight: weight, color: fg, height: cssLineHeight(fs, 1.2), letterSpacing: fs * .04)
-                  .copyWith(fontFamily: kind == PlateKind.mo ? 'DIN Alternate' : appSystemFont, fontFeatures: const [FontFeature.tabularFigures()]),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: kind == PlateKind.unknown ? hPad - 3 : hPad),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Transform.scale(
+                  scaleX: scaleX,
+                  child: Text(
+                    shown,
+                    maxLines: 1,
+                    softWrap: false,
+                    textScaler: TextScaler.noScaling,
+                    style: ts(fs, weight: weight, color: fg, height: cssLineHeight(fs, 1.2), letterSpacing: fs * .04)
+                        .copyWith(fontFamily: kind == PlateKind.mo ? 'DIN Alternate' : appSystemFont, fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -249,7 +258,7 @@ class _PlateChipPainter extends CustomPainter {
       );
     }
 
-    if (kind == PlateKind.mainland) {
+    if (kind == PlateKind.mainland && drawDot) {
       final x1 = size.width * 0.182, x2 = size.width * 0.796;
       final insetY = size.height <= 25 ? 3.4 : size.height >= 35 ? 5.2 : 4.4;
       drawRivet(Offset(x1, insetY));

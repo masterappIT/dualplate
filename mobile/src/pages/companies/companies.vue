@@ -188,14 +188,14 @@ onShow(load)
 </script>
 <style scoped>
 .header-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.header-stat{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.header-stat{flex:1;min-width:0;display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
 .stat-num{font-size:20px;font-weight:800;color:var(--jade-deep);line-height:1}
 .stat-label{font-size:var(--fs-body);font-weight:700;color:var(--ink-2)}
 .stat-dot{font-size:var(--fs-meta);font-weight:700;margin-left:4px}
 .stat-dot.red{color:var(--overdue)}
-.add-pill{margin:0;height:36px;line-height:36px;padding:0 14px;border:0;border-radius:99px;background:var(--jade);color:#fff;font-size:var(--fs-meta);font-weight:700;white-space:nowrap}
+.add-pill{flex-shrink:0;margin:0;height:36px;line-height:36px;padding:0 14px;border:0;border-radius:99px;background:var(--jade);color:#fff;font-size:var(--fs-meta);font-weight:700;white-space:nowrap}
 .search-shell{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;margin-bottom:14px;border-radius:99px;background:var(--card);border:1px solid var(--rule)}
-.search-input{flex:1;height:100%;font-size:var(--fs-body);color:var(--ink)}
+.search-input{flex:1;min-width:0;height:100%;font-size:16px;color:var(--ink)}
 .search-clear{font-size:18px;color:var(--ink-3);padding:0 4px;line-height:1}
 
 .dossier-card{margin-bottom:14px;border-radius:14px;background:var(--card);border:1px solid rgba(11,59,48,.09);box-shadow:0 6px 20px rgba(11,59,48,.06);overflow:hidden;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}

@@ -277,10 +277,13 @@ onShow(load)
 .deadline-row{align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}
 .deadline-row:last-child{border-bottom:0;padding-bottom:0}
 .item-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.item-head .who{margin-top:0}
 .item-name{font-size:var(--fs-h);font-weight:700;line-height:1.4;color:var(--ink)}
 .date-edit{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.btn-done{height:30px;line-height:30px;padding:0 10px;border-radius:var(--r-control);border:0;background:var(--jade-soft);color:var(--jade);font-size:var(--fs-cap);font-weight:700;margin:0}
+.btn-done{height:36px;line-height:36px;padding:0 12px;border-radius:var(--r-control);border:0;background:var(--jade-soft);color:var(--jade);font-size:var(--fs-cap);font-weight:700;white-space:nowrap;flex-shrink:0;margin:0}
 .undo-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 12px;border-radius:var(--r-control);background:var(--paper)}
+.undo-bar .subtle{flex:1;min-width:0}
+.undo-bar .link{flex-shrink:0}
 .sub-block{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
 .side-label{display:block;font-size:var(--fs-meta);font-weight:700;color:var(--ink-3);margin-bottom:4px}
 .undated-note{margin-top:8px}
@@ -289,5 +292,5 @@ onShow(load)
 .filing-month{font-size:var(--fs-meta);font-weight:700;color:var(--ink)}
 .rel-row{align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rule)}
 .rel-row:last-child{border-bottom:0;padding-bottom:0}
-.plates{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.plates{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 </style>

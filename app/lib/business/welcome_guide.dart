@@ -98,7 +98,7 @@ class WelcomeGuideState extends State<WelcomeGuide> with BackClose {
         onTap: close,
         child: Container(
           color: guideMask,
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottom),
           alignment: Alignment.bottomCenter,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -107,7 +107,7 @@ class WelcomeGuideState extends State<WelcomeGuide> with BackClose {
               key: const ValueKey('welcome-guide'),
               constraints: const BoxConstraints(maxWidth: 640),
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(16, 20, 16, 16 + bottom),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
               decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(R.panel), boxShadow: Shadows.float),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

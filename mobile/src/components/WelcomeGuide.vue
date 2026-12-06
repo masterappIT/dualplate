@@ -46,5 +46,5 @@ function next() { if (step.value < steps.length - 1) step.value++; else close() 
 .guide-title{display:block;margin:4px 0 8px;font-size:var(--fs-title);font-weight:800;color:var(--jade-deep)}
 .guide-body{display:block;color:var(--ink-2);font-size:var(--fs-body);line-height:1.7}
 .guide-dots{display:flex;gap:4px;margin:16px 0}.guide-dot{width:8px;height:8px;border-radius:99px;background:var(--rule)}.guide-dot.active{width:20px;background:var(--jade)}
-.guide-actions{display:flex;gap:8px}.act{flex:1;width:auto}
+.guide-actions{display:flex;gap:8px;align-items:center}.act{flex:1;width:auto;height:44px;line-height:44px}
 </style>

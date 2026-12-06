@@ -192,11 +192,12 @@ class SectionHead extends StatelessWidget {
 }
 
 class LinkText extends StatelessWidget {
-  const LinkText(this.text, {super.key, this.onTap});
+  const LinkText(this.text, {super.key, this.onTap, this.wrap = false});
   final String text;
   final VoidCallback? onTap;
+  final bool wrap;
   @override
-  Widget build(BuildContext context) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: Text(text, softWrap: false, style: ts(Fs.body, weight: w700, color: C.jade)));
+  Widget build(BuildContext context) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: Text(text, softWrap: wrap, style: ts(Fs.body, weight: w700, color: C.jade)));
 }
 
 // .pill：只包住文字；綠（預設）、amber、gray、red、blue
@@ -223,7 +224,7 @@ class Pill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(R.pill)),
-      child: SizedBox(height: 18, child: Center(widthFactor: 1, child: Text(text, softWrap: false, style: ts(Fs.cap, weight: w700, color: fg, height: 18 / Fs.cap)))),
+      child: SizedBox(height: 18, child: Center(widthFactor: 1, child: Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: ts(Fs.cap, weight: w700, color: fg, height: 18 / Fs.cap)))),
     );
   }
 }
@@ -293,7 +294,7 @@ class Segmented<T> extends StatelessWidget {
           height: H.seg,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(color: on ? C.card : null, borderRadius: BorderRadius.circular(R.control), boxShadow: on ? Shadows.seg : null),
-          child: Center(child: Text(label, softWrap: false, style: ts(Fs.body, weight: w700, color: on ? C.jade : C.ink2))),
+          child: Center(child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: ts(Fs.body, weight: w700, color: on ? C.jade : C.ink2))),
         ),
       );
       segs.add(inline ? seg : Expanded(child: seg));
@@ -334,9 +335,12 @@ class Btn extends StatelessWidget {
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(R.control), border: kind == BtnKind.line ? Border.all(color: C.rule) : null),
       child: Center(
         widthFactor: 1,
-        child: trailing == null
-            ? Text(text, softWrap: false, style: ts(size, weight: w700, color: fg, height: 1))
-            : Row(mainAxisSize: MainAxisSize.min, children: [Text(text, softWrap: false, style: ts(size, weight: w700, color: fg, height: 1)), const SizedBox(width: 8), trailing!]),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: trailing == null
+              ? Text(text, softWrap: false, style: ts(size, weight: w700, color: fg, height: 1))
+              : Row(mainAxisSize: MainAxisSize.min, children: [Text(text, softWrap: false, style: ts(size, weight: w700, color: fg, height: 1)), const SizedBox(width: 8), trailing!]),
+        ),
       ),
     );
     final full = expand ?? kind == BtnKind.primary;

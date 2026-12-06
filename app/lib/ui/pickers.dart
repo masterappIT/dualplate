@@ -222,7 +222,7 @@ class _UniPickerState extends State<UniPicker> {
                                 diameterRatio: 1000,
                                 physics: const FixedExtentScrollPhysics(),
                                 children: [
-                                  for (final label in spec.columns[c]) Center(child: Text(spec.labels == null ? label : spec.labels!(c, label), style: item)),
+                                  for (final label in spec.columns[c]) Center(child: Text(spec.labels == null ? label : spec.labels!(c, label), maxLines: 1, overflow: TextOverflow.ellipsis, style: item)),
                                 ],
                               ),
                             ),
