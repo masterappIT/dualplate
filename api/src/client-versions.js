@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { chmodSync, createWriteStream, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { db, now } from './db.js'
@@ -171,9 +171,38 @@ function receiveApk(req) {
   })
 }
 
-// 公開路由：/download/version.json（相容所有舊版 Android）與 /api/public/client-version?platform=...
+function validCiToken(req) {
+  const expected = String(process.env.CI_APK_UPLOAD_TOKEN || '').trim()
+  const actual = String(req.headers['x-apk-upload-token'] || '').trim()
+  if (!expected || !actual || expected.length !== actual.length) return false
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(actual))
+}
+
+function syncCiVersion(url) {
+  const vName = String(url.searchParams.get('versionName') || '').trim()
+  const vCode = Number(url.searchParams.get('versionCode') || '')
+  if (!vName || vName.length > 40 || !Number.isInteger(vCode) || vCode < 1 || vCode > 999999) return
+  const current = db.prepare('SELECT version_code FROM client_versions WHERE platform=?').get('android')
+  if (current && vCode >= current.version_code) {
+    db.prepare('UPDATE client_versions SET version_name=?, version_code=?, updated_by=?, updated_by_name=?, updated_at=? WHERE platform=?')
+      .run(vName, vCode, 'ci', 'GitHub Actions', now(), 'android')
+  }
+}
+
+// 公開路由：/download/version.json（相容所有舊版 Android）、/api/public/client-version 與 CI 專用 APK 上傳
 export async function clientVersionPublicRoutes(req, res, url, { json, fail }) {
   const path = url.pathname, method = req.method
+  if (path === '/api/client-versions/android/apk' && req.headers['x-apk-upload-token']) {
+    if (method !== 'POST') return fail(res, 405, '不支援此操作'), true
+    if (!validCiToken(req)) return fail(res, 401, '上傳權杖無效'), true
+    try {
+      const result = await receiveApk(req)
+      syncCiVersion(url)
+      return json(res, 200, { ok: true, ...result }), true
+    } catch (error) {
+      return fail(res, error.status || 400, error.message || '上傳失敗'), true
+    }
+  }
   if (path === '/download/version.json') {
     if (method !== 'GET') return fail(res, 405, '不支援此操作'), true
     const row = db.prepare('SELECT * FROM client_versions WHERE platform=?').get('android')

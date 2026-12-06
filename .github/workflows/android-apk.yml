@@ -1,0 +1,117 @@
+name: Android APK
+# 推送到 main、正式部署成功後自動打包簽名正式版 APK 並上傳至正式主機（只有 app/ 除 .md 外有改動才觸發，或手動觸發）。
+# 上傳時會自動同步 versionName／versionCode，但不會自動改動「強制更新」開關（由管理者在後台「設定 › 客戶端版本」決定）。
+on:
+  workflow_run:
+    workflows: [Deploy production]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dualplate-android-apk
+  cancel-in-progress: true
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+jobs:
+  changes:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          last="$(git tag --list 'android-apk/*' --sort=-version:refname | head -n1)"
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/*.md'; then
+            echo build=true >> "$GITHUB_OUTPUT"
+          else
+            echo "$last 之後 app/ 除說明檔外沒有改動，不打包"
+            echo build=false >> "$GITHUB_OUTPUT"
+          fi
+  build-and-upload:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Flutter
+        env:
+          FLUTTER_VERSION: 3.47.4
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+      - name: Decode Android keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p app/signing/android
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/signing/android/dualplate-release.jks
+      - name: Build and verify signed APK
+        env:
+          RELEASE_STORE_FILE: dualplate-release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd app
+          flutter build apk --release
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          APKSIGNER="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -1)"
+          CERT="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-1 digest: //p')"
+          test "$CERT" = "0a116b442e25a8ec4b3090e5243f228e876e711f"
+          echo "Verified APK signer SHA-1: $CERT"
+      - name: Upload APK to production
+        env:
+          UPLOAD_TOKEN: ${{ secrets.ANDROID_APK_UPLOAD_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER_LINE="$(sed -n 's/^version:[[:space:]]*//p' app/pubspec.yaml | head -n1 | tr -d '\r')"
+          VNAME="${VER_LINE%%+*}"
+          VCODE="${VER_LINE#*+}"
+          APK="app/build/app/outputs/flutter-apk/app-release.apk"
+          STATUS="$(curl -sS -o /tmp/apk-upload-resp.txt -w '%{http_code}' \
+            -X POST \
+            -H 'content-type: application/octet-stream' \
+            -H "x-apk-upload-token: $UPLOAD_TOKEN" \
+            --data-binary "@$APK" \
+            "https://dualplateadmin.masterappinc.com/api/client-versions/android/apk?versionName=${VNAME}&versionCode=${VCODE}")"
+          cat /tmp/apk-upload-resp.txt
+          echo ""
+          if [ "$STATUS" = "200" ]; then
+            echo "Uploaded APK v${VNAME}+${VCODE} successfully."
+          elif [ "$STATUS" = "409" ]; then
+            echo "Identical APK already live on server; skipping overwrite."
+          else
+            echo "APK upload failed with HTTP $STATUS" >&2
+            exit 1
+          fi
+      - name: Mark the uploaded commit
+        env:
+          TAG: android-apk/${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          git tag "$TAG" "$SHA"
+          git push origin "refs/tags/$TAG"
+      - name: Remove signing material
+        if: always()
+        run: rm -rf app/signing/android/dualplate-release.jks /tmp/apk-upload-resp.txt

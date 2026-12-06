@@ -100,3 +100,27 @@ test('管理者可直接上傳有效 APK，拒絕非 APK 檔案與非管理者',
   assert.equal(bad.status, 400)
   assert.equal((await sendReq('/api/client-versions/android/apk', 'POST', fakeApk, 'staff', 'application/octet-stream')).status, 403)
 })
+
+test('GitHub Actions 可用專用權杖上傳新版 APK 並同步版本號（不改強制更新開關）', async () => {
+  process.env.CI_APK_UPLOAD_TOKEN = 'test-ci-upload-secret-token-123456'
+  try {
+    const newApk = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('ci-apk-v6')])
+    const incomingBad = Readable.from([newApk])
+    Object.assign(incomingBad, { method: 'POST', url: '/api/client-versions/android/apk', headers: { host: 'localhost', 'content-type': 'application/octet-stream', 'x-apk-upload-token': 'wrong-token' } })
+    const badRes = await new Promise(resolve => state.server.emit('request', incomingBad, { headers: {}, setHeader() {}, writeHead(s) { this.s = s }, end(d) { resolve({ status: this.s, body: d ? JSON.parse(d) : null }) } }))
+    assert.equal(badRes.status, 401)
+
+    const incomingOk = Readable.from([newApk])
+    Object.assign(incomingOk, { method: 'POST', url: '/api/client-versions/android/apk?versionName=1.1.7&versionCode=6', headers: { host: 'localhost', 'content-type': 'application/octet-stream', 'x-apk-upload-token': 'test-ci-upload-secret-token-123456' } })
+    const okRes = await new Promise(resolve => state.server.emit('request', incomingOk, { headers: {}, setHeader() {}, writeHead(s) { this.s = s }, end(d) { resolve({ status: this.s, body: d ? JSON.parse(d) : null }) } }))
+    assert.equal(okRes.status, 200)
+    assert.equal(okRes.body.ok, true)
+
+    const current = await sendReq('/api/public/client-version?platform=android', 'GET', null, null)
+    assert.equal(current.body.versionName, '1.1.7')
+    assert.equal(current.body.versionCode, 6)
+    assert.equal(current.body.forceUpdate, false)
+  } finally {
+    delete process.env.CI_APK_UPLOAD_TOKEN
+  }
+})
