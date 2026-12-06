@@ -45,14 +45,14 @@ import { useConfirm } from '../../lib/choice'
 const confirmBox=useConfirm()
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { api, getUser, clearSession, startRequest, requestTone, clientStage, rememberMode, startLongTerm } from '../../lib/api'
+import { api, getUser, clearSession, startRequest, requestTone, clientStage, rememberMode, startLongTerm, isPlaceholderEmail } from '../../lib/api'
 import PlateChip from '../../components/PlateChip.vue'
 import AdvisorCard from '../../components/AdvisorCard.vue'
 import SupportCard from '../../components/SupportCard.vue'
 import WelcomeGuide from '../../components/WelcomeGuide.vue'
 const user=ref(getUser()),requests=ref([]),plates=ref([]),loaded=ref(false),advisor=ref(null),unread=ref(0),unpaid=ref(false),guide=ref(false),selfManaged=ref(false),hasBills=ref(false)
-// 只用手機號碼開通的帳戶，電郵是系統佔位，不顯示
-const account=computed(()=>{const email=user.value?.email||'';return email.endsWith('@phone.invalid')?'以手機號碼登入':email})
+// 只用手機號碼或微信開通的帳戶，電郵是系統佔位，不顯示
+const account=computed(()=>{const email=user.value?.email||'';if(!isPlaceholderEmail(email))return email;return /@wechat\.invalid$/i.test(email)?'以微信登入':'以手機號碼登入'})
 async function load(){user.value=getUser();if(!user.value)return uni.navigateTo({url:'/pages/login/login'});try{const [list,overview,plateList]=await Promise.all([api('/requests'),api('/my/overview'),api('/plate-assets')]);requests.value=list;plates.value=plateList;advisor.value=overview.advisor;selfManaged.value=overview.serviceMode==='自管';rememberMode(overview.serviceMode);unread.value=overview.unreadNotifications||0;api('/my/fees').then(r=>{unpaid.value=Object.keys(r.outstanding||{}).length>0;hasBills.value=(r.items||[]).length>0}).catch(()=>{})}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
 // 辦理記錄一律用內地車牌標識，與首頁一致
 function plateOf(item){return plates.value.find(p=>p.id===item.plate_asset_id)?.mainland_plate||''}
@@ -60,13 +60,13 @@ function goProfile(){uni.navigateTo({url:'/pages/profile/profile'})}
 function goTerms(){uni.navigateTo({url:'/pages/terms/terms'})}
 function openRequest(id){uni.navigateTo({url:'/pages/request-detail/request-detail?id='+id})}
 function newRequest(){startRequest('')}
-function entrustOne(){uni.navigateTo({url:'/pages/requests/requests?entrust=one'})}
+function entrustOne(){uni.navigateTo({url:'/pages/requests/requests'})}
 function goNotices(){uni.navigateTo({url:'/pages/notifications/notifications'})}
 function goReports(){uni.navigateTo({url:'/pages/reports/reports'})}
 function goBilling(){uni.navigateTo({url:'/pages/billing/billing'})}
 function goScope(){uni.navigateTo({url:'/pages/scope/scope'})}
 function goDeadlines(){uni.navigateTo({url:'/pages/deadlines/deadlines'})}
-async function logout(){if(await confirmBox.ask({title:'退出登入',msg:'確定要退出嗎？',ok:'退出',cancel:'取消'})!=='confirm')return;clearSession();uni.navigateTo({url:'/pages/login/login'})}
+async function logout(){if(await confirmBox.ask({title:'退出登入',msg:'確定要退出嗎？',ok:'退出',cancel:'取消'})!=='confirm')return;clearSession();uni.reLaunch({url:'/pages/login/login'})}
 onShow(load)
 </script>
 <style scoped>

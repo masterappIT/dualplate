@@ -37,8 +37,8 @@ Map<String, String> supportData({required Map? user, Object? profile, Object? ov
   final customerId = text200(user?['customerId']);
   final fields = <String, Object?>{
     'name': truthy(at(me, 'name')) ? at(me, 'name') : user?['name'],
-    // 只用手機號碼開通的帳戶，電郵是系統佔位，不寫
-    'email': email.endsWith('@phone.invalid') ? '' : email,
+    // 只用手機號碼或微信開通的帳戶，電郵是系統佔位，不寫
+    'email': RegExp(r'@(phone|wechat)\.invalid$', caseSensitive: false).hasMatch(email) ? '' : email,
     'phone': truthy(at(me, 'phone')) ? at(me, 'phone') : at(customer, 'phone'),
     '客戶編號': customerId,
     '後台連結': customerId.isEmpty ? '' : '$adminCustomerUrl$customerId',

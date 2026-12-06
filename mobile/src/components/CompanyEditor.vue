@@ -31,12 +31,12 @@
       <picker :range="taxpayerTypes" @change="form.taxpayerType=taxpayerTypes[Number($event.detail.value)]"><view class="field picker"><text>{{ form.taxpayerType || '選擇類型' }}</text><text class="chev">›</text></view></picker></template>
     <text class="subtle editor-note">{{ forMode('修改後立即生效，你的顧問會再核對。','修改後立即生效。') }}</text>
     <view class="editor-actions"><button class="btn-sm" @click="emit('close')">取消</button><button class="btn-sm solid" :disabled="saving" @click="save">{{ saving ? '正在儲存…' : '儲存公司資料' }}</button></view>
-    <wd-message-box />
+    <wd-message-box selector="company-editor" />
   </view>
 </template>
 <script setup>
 import { useConfirm } from '../lib/choice'
-const confirmBox=useConfirm()
+const confirmBox=useConfirm('company-editor')
 import { ref,computed } from 'vue'
 import { api,forMode } from '../lib/api'
 // 客戶自行修改公司資料：只送出該司法區有的欄位（納稅人類型只屬內地公司）

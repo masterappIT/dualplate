@@ -23,17 +23,16 @@
 <script setup>
 import { ref,computed,watch,nextTick } from 'vue'
 import { onLoad,onShow } from '@dcloudio/uni-app'
-import { api,getUser,requestTone,clientStage,isSelfManaged,money } from '../../lib/api'
+import { api,getUser,requestTone,clientStage,isSelfManaged,money,safeDecode } from '../../lib/api'
 import PlateChip from '../../components/PlateChip.vue'
 const routes=['粵港','粵澳'],route=ref('粵港'),services=ref([]),vehicles=ref([]),plates=ref([]),requests=ref([]),serviceCode=ref(''),vehicleIndex=ref(0),plateIndex=ref(0),title=ref(''),description=ref(''),submitting=ref(false)
-const available=computed(()=>services.value.filter(s=>s.routes.includes(route.value))),availableNames=computed(()=>available.value.map(s=>s.name)),selectedService=computed(()=>available.value.find(s=>s.code===serviceCode.value)),vehicleOptions=computed(()=>vehicles.value.filter(v=>v.route===route.value)),vehicleNames=computed(()=>['不指定／新申請',...vehicleOptions.value.map(v=>v.plate)]),plateOptions=computed(()=>plates.value.filter(p=>p.route===route.value)),plateNames=computed(()=>[serviceCode.value==='other'?'不指定牌照':'請選擇牌照',...plateOptions.value.map(p=>[p.mainland_plate,p.local_plate].filter(Boolean).join(' · ')||p.card_number)])
+const available=computed(()=>services.value.filter(s=>s.routes.includes(route.value))),selectedService=computed(()=>available.value.find(s=>s.code===serviceCode.value)),vehicleOptions=computed(()=>vehicles.value.filter(v=>v.route===route.value)),plateOptions=computed(()=>plates.value.filter(p=>p.route===route.value)),plateNames=computed(()=>[serviceCode.value==='other'?'不指定牌照':'請選擇牌照',...plateOptions.value.map(p=>[p.mainland_plate,p.local_plate].filter(Boolean).join(' · ')||p.card_number)])
 // 新申請不用選牌照；其他業務要選，「其他代辦要求」可不指定
 const needsPlate=computed(()=>!!serviceCode.value&&serviceCode.value!=='new_application')
 const noPlateYet=computed(()=>needsPlate.value&&serviceCode.value!=='other'&&!lockedPlate.value&&!fixedService.value&&!plateOptions.value.length)
 function addPlate(){uni.navigateTo({url:'/pages/plate-create/plate-create'})}
 watch(route,()=>{if(!available.value.some(s=>s.code===serviceCode.value))serviceCode.value='';title.value=selectedService.value?.name||'';vehicleIndex.value=0;plateIndex.value=0})
-function selectService(e){serviceCode.value=available.value[Number(e.detail.value)]?.code||'';title.value=selectedService.value?.name||'';plateIndex.value=0}
-async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});try{const[catalog,v,p,r]=await Promise.all([api('/catalog'),api('/vehicles'),api('/plate-assets'),api('/requests')]);services.value=catalog.services;vehicles.value=v;plates.value=p;requests.value=r;await applyWanted()}catch(e){uni.showToast({title:e.message,icon:'none'})}}
+async function load(){selfManaged.value=isSelfManaged();if(!getUser())return uni.navigateTo({url:'/pages/login/login'});try{const[catalog,v,p,r]=await Promise.all([api('/catalog'),api('/vehicles'),api('/plate-assets'),api('/requests')]);services.value=catalog.services;vehicles.value=v;plates.value=p;requests.value=r;await applyWanted()}catch(e){uni.showToast({title:e.message,icon:'none'})}}
 async function submit(){
   if(!serviceCode.value)return uni.showToast({title:'請先選擇要辦的事',icon:'none'})
   if(noPlateYet.value)return uni.showToast({title:'請先新增牌照',icon:'none'})
@@ -49,21 +48,21 @@ async function submit(){
     description.value=''
     vehicleIndex.value=0
     plateIndex.value=0
-    uni.showToast({title:selfManaged?'已提交，我們會盡快聯絡你':'已提交，顧問會盡快聯絡你',icon:'none'});if(lockedPlate.value)setTimeout(()=>uni.redirectTo({url:'/pages/request-detail/request-detail?id='+created.id}),600)
+    uni.showToast({title:selfManaged.value?'已提交，我們會盡快聯絡你':'已提交，顧問會盡快聯絡你',icon:'none'});if(lockedPlate.value)setTimeout(()=>uni.redirectTo({url:'/pages/request-detail/request-detail?id='+created.id}),600)
   }catch(e){uni.showToast({title:e.message,icon:'none'})}finally{submitting.value=false}
 }
 // Opened from a plate's quick actions: the plate and service arrive pre-selected.
 let wanted={service:'',plate:''}
 // 自管客戶的委託入口（docs/requirements.md 5.6.2）：item＝按次委託某個到期項目；long＝長期委託洽談；scope＝托管客戶申請調整委託（委託內容頁）
-const selfManaged=isSelfManaged(),entrust=ref(''),entrustItem=ref(''),price=ref(null)
+const selfManaged=ref(isSelfManaged()),entrust=ref(''),entrustItem=ref(''),price=ref(null)
 const fixedService=computed(()=>['long','scope'].includes(entrust.value))
-const introText=computed(()=>entrust.value==='scope'?'告訴顧問想加入或取消哪些事項，顧問確認後會更新你的委託內容。':entrust.value==='item'?`交給我們辦「${entrustItem.value}」。提交後我們會聯絡你，確認實價和要準備的資料。`:entrust.value==='long'?'提交後我們會聯絡你，了解要交給我們的事項，再按合約報價。':selfManaged?'選擇要交給我們辦的事，提交後我們會聯絡你報價，並列出需要準備的資料。':'選擇要辦的事，提交後你的顧問會聯絡你，並列出需要準備的資料。')
+const introText=computed(()=>entrust.value==='scope'?'告訴顧問想加入或取消哪些事項，顧問確認後會更新你的委託內容。':entrust.value==='item'?`交給我們辦「${entrustItem.value}」。提交後我們會聯絡你，確認實價和要準備的資料。`:entrust.value==='long'?'提交後我們會聯絡你，了解要交給我們的事項，再按合約報價。':selfManaged.value?'選擇要交給我們辦的事，提交後我們會聯絡你報價，並列出需要準備的資料。':'選擇要辦的事，提交後你的顧問會聯絡你，並列出需要準備的資料。')
 const priceText=computed(()=>price.value?.from?`參考價：由 ${money(price.value.from.currency,price.value.from.amount)} 起，實價由我們確認`:'價錢由我們報價，你同意後才開始辦')
-watch(()=>[serviceCode.value,route.value],async([code,r])=>{price.value=null;if(!selfManaged||!code)return;try{price.value=await api('/my/entrust-price?service='+encodeURIComponent(code)+'&route='+encodeURIComponent(r))}catch{}})
+watch(()=>[serviceCode.value,route.value],async([code,r])=>{price.value=null;if(!selfManaged.value||!code)return;try{price.value=await api('/my/entrust-price?service='+encodeURIComponent(code)+'&route='+encodeURIComponent(r))}catch{}})
 const lockedPlate=computed(()=>plates.value.find(p=>p.id===wanted.plate)||null)
 const shownServices=computed(()=>lockedPlate.value?available.value.filter(s=>s.code!=='new_application'):available.value)
 function pickService(code){serviceCode.value=code;title.value=entrust.value==='scope'?'申請調整委託'+(entrustItem.value?'：'+entrustItem.value:''):entrust.value==='item'?'委託辦理：'+entrustItem.value:selectedService.value?.name||''}
-onLoad(options=>{wanted={service:decodeURIComponent(options.service||''),plate:decodeURIComponent(options.plate||'')};entrust.value=['item','long','scope'].includes(options.entrust)?options.entrust:'';entrustItem.value=decodeURIComponent(options.item||'');if(['long','scope'].includes(entrust.value))wanted.service='other'})
+onLoad(options=>{wanted={service:safeDecode(options.service),plate:safeDecode(options.plate)};entrust.value=['item','long','scope'].includes(options.entrust)?options.entrust:'';entrustItem.value=safeDecode(options.item);if(['long','scope'].includes(entrust.value))wanted.service='other'})
 // The route watcher resets the selections, so wait for it before applying the plate.
 async function applyWanted(){const plate=lockedPlate.value;if(plate){route.value=plate.route;await nextTick();const index=plateOptions.value.findIndex(p=>p.id===plate.id);plateIndex.value=index+1;const vIndex=vehicleOptions.value.findIndex(v=>v.id===plate.vehicle_id);vehicleIndex.value=vIndex+1}if(entrust.value==='long'&&plates.value[0]){route.value=plates.value[0].route;await nextTick()}if(wanted.service&&available.value.some(s=>s.code===wanted.service))pickService(wanted.service);if(entrust.value==='long')title.value='長期委託洽談'}
 // 列表回傳內部狀態，換成客戶看得懂的說法（與辦理進度頁一致）

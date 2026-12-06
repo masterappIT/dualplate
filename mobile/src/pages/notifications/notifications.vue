@@ -27,8 +27,13 @@ async function load() {
   try { const result = await api('/my/notifications'); items.value = result.items; unread.value = result.unread } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) } finally { loaded.value = true }
 }
 function when(value) {
-  const date = new Date(value), days = Math.floor((Date.now() - date.getTime()) / 86400000)
-  return days < 1 ? '今天' : days < 2 ? '昨天' : String(value).slice(0, 10)
+  const ms = Date.parse(value)
+  if (!Number.isFinite(ms)) return String(value || '').slice(0, 10)
+  const hkDay = t => new Date(t + 8 * 3600000).toISOString().slice(0, 10)
+  const day = hkDay(ms), now = Date.now()
+  if (day === hkDay(now)) return '今天'
+  if (day === hkDay(now - 86400000)) return '昨天'
+  return day
 }
 async function open(item) {
   if (!item.read) { item.read = true; unread.value = Math.max(0, unread.value - 1); api('/my/notifications/read', 'POST', { id: item.id }).catch(() => {}) }

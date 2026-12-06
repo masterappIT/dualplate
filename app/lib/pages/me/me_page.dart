@@ -23,10 +23,13 @@ import '../../ui/tokens.dart';
 import '../plate_detail/plate_detail_logic.dart' show at, listOf;
 import '../plate_detail/plate_detail_widgets.dart' show Blk, Blocks;
 
-// 只用手機號碼開通的帳戶，電郵是系統佔位，不顯示
+// 只用手機號碼或微信開通的帳戶，電郵是系統佔位，不顯示
 String accountText(Map? user) {
   final email = truthy(user?['email']) ? jsString(user!['email']) : '';
-  return email.endsWith('@phone.invalid') ? '以手機號碼登入' : email;
+  final lower = email.toLowerCase();
+  if (lower.endsWith('@wechat.invalid')) return '以微信登入';
+  if (lower.endsWith('@phone.invalid')) return '以手機號碼登入';
+  return email;
 }
 
 // 辦理記錄一律用內地車牌標識，與首頁一致
@@ -96,7 +99,7 @@ class MePageState extends State<MePage> with PageShow {
   Future<void> logout() async {
     if (await ask(context, title: '退出登入', msg: '確定要退出嗎？', ok: '退出', cancel: '取消') != 'confirm') return;
     clearSession();
-    if (mounted) unawaited(context.push('/login'));
+    if (mounted) context.go('/login');
   }
 
   @override

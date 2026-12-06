@@ -72,7 +72,8 @@ class PlateCreatePageState extends State<PlateCreatePage> {
   }
 
   void _set(VoidCallback fn) {
-    if (mounted) setState(fn);
+    if (!mounted) return;
+    setState(fn);
     watchLink();
   }
 
@@ -132,6 +133,7 @@ class PlateCreatePageState extends State<PlateCreatePage> {
         previews = {...previews, side: _bytes(photo)};
       });
       final recognized = await api('/card-recognize', 'POST', {'side': side, 'image': photo});
+      if (!mounted) return;
       cardLog('recognize create $side ${clock.elapsedMilliseconds}ms upload=${photo.length ~/ 1024}KB fields=${((at(recognized, 'fieldStatus') as Map?) ?? const {}).length}');
       final image = at(recognized, 'image');
       if (truthy(image)) {

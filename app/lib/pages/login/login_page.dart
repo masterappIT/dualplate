@@ -155,12 +155,14 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
     setState(() => loading = true);
     try {
       final result = await api('/login', 'POST', {'login': phoneMode ? '${area.code}$digits' : email.text.trim(), 'password': password.text});
+      if (!mounted) return;
       final user = result is Map ? result['user'] : null;
       // 伺服器沒有回傳 user 時，現有 App（iOS）顯示 JavaScriptCore 的錯誤原文；第七節決定改成看得懂的話（2026-11-22）
       if (user is! Map) throw ApiError(loginNoUser);
       if (user['role'] != 'customer') throw ApiError('此帳號請使用管理端登入');
       enter(Map<String, dynamic>.from(result as Map));
     } on ApiError catch (e) {
+      if (!mounted) return;
       if (e.code == 'SIGNUP_PENDING' || e.code == 'SIGNUP_REJECTED') {
         setState(() => application = (pending: e.code == 'SIGNUP_PENDING', text: e.message));
       } else {

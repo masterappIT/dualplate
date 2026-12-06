@@ -120,14 +120,14 @@
   </view>
 </template>
 <script setup>
-import { useBackClose } from '../../lib/back-close'
+import { closeOnBack,useBackClose } from '../../lib/back-close'
 // 安卓返回鍵先關本頁的彈窗（lib/back-close.js）
 useBackClose()
 import { useChoice,useConfirm } from '../../lib/choice'
 const { sheet,choose,onSelect,onClose }=useChoice(),confirmBox=useConfirm()
 import { ref,computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { api,cardPhoto,forgetCardOriginal,forMode } from '../../lib/api'
+import { api,cardPhoto,forgetCardOriginal,forMode,safeDecode } from '../../lib/api'
 import { pickImage } from '../../lib/pick-image'
 import CardCapture from '../../components/CardCapture.vue'
 const names={vehicle_change:'自行換車',renewal:'自行續期',driver_change:'自行換司機',stop_renewal:'不再續期',inspection_done:'自行驗車',filing_done:'自行備案',tax_paid:'自行繳交行車稅',crossing_change:'自行口岸變更',company_change:'自行商號變更',replacement:'自行補領'}
@@ -201,7 +201,8 @@ async function submit(){
   try{await api('/my/plates/'+encodeURIComponent(plateId.value)+'/self-handled','POST',body());uni.showToast({title:kind.value==='stop_renewal'?forMode('已記錄，顧問會聯絡你','已記錄'):marking.value?forMode('已標記辦好，顧問會再核對','已標記辦好'):forMode('已更新，顧問會再核對','已更新'),icon:'none'});setTimeout(()=>uni.navigateBack({fail:()=>uni.redirectTo({url:'/pages/plate-detail/plate-detail?id='+encodeURIComponent(plateId.value)})}),700)}
   catch(e){uni.showToast({title:e.message,icon:'none'})}finally{submitting.value=false}
 }
-onLoad(options=>{plateId.value=decodeURIComponent(options.plate||'');kind.value=names[options.kind]?options.kind:'vehicle_change';wantedPlate=decodeURIComponent(options.newPlate||'');mark.value={period:decodeURIComponent(options.period||''),name:decodeURIComponent(options.name||''),label:decodeURIComponent(options.label||''),dueOn:decodeURIComponent(options.dueOn||'')};uni.setNavigationBarTitle({title:names[kind.value]});load()})
+closeOnBack(()=>capture.value?.isOpen(),()=>capture.value.cancel())
+onLoad(options=>{plateId.value=safeDecode(options.plate);kind.value=names[options.kind]?options.kind:'vehicle_change';wantedPlate=safeDecode(options.newPlate);mark.value={period:safeDecode(options.period),name:safeDecode(options.name),label:safeDecode(options.label),dueOn:safeDecode(options.dueOn)};uni.setNavigationBarTitle({title:names[kind.value]});load()})
 </script>
 <style scoped>
 .step-title{display:block;margin-bottom:4px;font-size:var(--fs-h);font-weight:800;color:var(--jade-deep)}

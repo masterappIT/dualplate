@@ -1,6 +1,6 @@
 <template>
   <view class="page plate-page">
-    <view v-if="creating" class="card"><text class="list-title">登記現有批文卡</text><text class="list-sub">尚未取得批文卡，請使用申請辦理。</text><button class="primary go-create" @click="uni.redirectTo({url:'/pages/plate-create/plate-create'})">前往批文卡建檔</button></view>
+    <view v-if="creating" class="card"><text class="list-title">登記現有批文卡</text><text class="list-sub">尚未取得批文卡，請使用申請辦理。</text><button class="primary go-create" @click="goCreate">前往批文卡建檔</button></view>
     <view v-if="!creating && loaded && !plates.length" class="card empty">找不到這個兩地牌檔案。</view>
     <view v-for="p in plates" :key="p.id">
       <!-- 頁首：車牌＋整體狀態；批文卡平時收起，點「批文卡」才打開 -->
@@ -265,7 +265,7 @@
   </view>
 </template>
 <script setup>
-import { useBackClose } from '../../lib/back-close'
+import { closeOnBack,useBackClose } from '../../lib/back-close'
 // 安卓返回鍵先關本頁的彈窗（lib/back-close.js）
 useBackClose()
 import { ref,computed,nextTick } from 'vue'
@@ -427,13 +427,13 @@ async function askWhy(before,after,uploaded=false){
 // 到「我的公司」打開那間公司的修改表單
 function fillCompany(id){uni.setStorageSync('editCompany',id);uni.switchTab({url:'/pages/companies/companies'})}
 function boundVehicle(p){const v=vehicles.value.find(x=>x.id===p.vehicle_id);return v?[v.brand,v.model,v.plate].filter(Boolean).join(' · '):'未綁定'}
-function mainlandParts(value){const clean=String(value||'').toUpperCase().replace(/[\s·•.-]/g,'');const match=clean.match(/^([粵粤])([A-Z])(.+?)([港澳])$/);return match?{province:'粵',code:match[2],serial:match[3],suffix:match[4]}:{province:'',code:'',serial:clean,suffix:''}}
-function formatHongKong(value){const clean=String(value||'').toUpperCase().replace(/\s+/g,'');return clean.replace(/^([A-Z]{1,2})([0-9]{1,4})$/,'$1 $2')}
-function formatMacau(value){const clean=String(value||'').toUpperCase().replace(/[\s-]/g,'');return clean.replace(/^([A-Z]{2})([0-9]{2})([0-9]{2})$/,'$1-$2-$3')}
+function goCreate(){uni.redirectTo({url:'/pages/plate-create/plate-create'})}
 function openSource(sourceId){const source=sources.value.find(s=>s.id===sourceId);if(source)uni.setClipboardData({data:source.url,success:()=>uni.showToast({title:'官方連結已複製',icon:'none'})})}
+closeOnBack(()=>capture.value?.isOpen(),()=>capture.value.cancel())
 async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});if(creating.value||!plateId)return;try{const [p,v,catalog,mine]=await Promise.all([api('/plate-assets/'+plateId),api('/vehicles'),api('/catalog'),api('/my/plates/'+plateId)]);summary.value=mine;loadPending();loadSelf();api('/my/drivers').then(list=>{drivers.value=list}).catch(()=>{drivers.value=[]});api('/my/rentals').then(list=>{arrangements.value=list.filter(item=>item.plateId===plateId)}).catch(()=>{arrangements.value=[]});api('/my/plates/'+plateId+'/rental-options').then(r=>{rentalOptions.value=r}).catch(()=>{rentalOptions.value=null});plates.value=[p];plateDetail.value={...plateDetail.value,[p.id]:p};vehicles.value=v;sources.value=catalog.sources;fillPlateForm(p);const bound=v.filter(item=>item.id===p.vehicle_id);loadDocs(bound);detail.value=Object.fromEntries(await Promise.all(bound.map(async item=>[item.id,await api('/vehicles/'+item.id)])))}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
-onLoad(options=>{plateId=options.id||'';creating.value=options.new==='1';if(!creating.value)load()})
-onShow(load)
+let skipNextShow=false
+onLoad(options=>{plateId=options.id||'';creating.value=options.new==='1';if(!creating.value){skipNextShow=true;load()}})
+onShow(()=>{if(skipNextShow){skipNextShow=false;return}load()})
 import DueDate from '../../components/DueDate.vue'
 import StampMark from '../../components/StampMark.vue'
 </script>

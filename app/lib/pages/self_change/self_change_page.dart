@@ -94,6 +94,7 @@ class SelfChangePageState extends State<SelfChangePage> {
   Future<void> load() async {
     try {
       final form = Map<String, dynamic>.from(await api('/my/plates/${Uri.encodeComponent(f.plateId)}/self-handled/form') as Map);
+      if (!mounted) return;
       _set(() {
         f.form = form;
         f.fillDefaults();
@@ -115,6 +116,7 @@ class SelfChangePageState extends State<SelfChangePage> {
       forgetCardOriginal(f.plateId);
       _set(() => uploaded = {...uploaded, side: true});
       final form = Map<String, dynamic>.from(await api('/my/plates/${Uri.encodeComponent(f.plateId)}/self-handled/form') as Map);
+      if (!mounted) return;
       _set(() {
         f.form = form;
         f.fillDefaults();

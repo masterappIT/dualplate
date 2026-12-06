@@ -106,7 +106,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { api, getUser, isSelfManaged } from '../../lib/api'
 import PlateChip from '../../components/PlateChip.vue'
 
-const selfManagedMode = isSelfManaged()
+const selfManagedMode = ref(isSelfManaged())
 const data = ref({ groups: [], ungrouped: [] })
 const loaded = ref(false)
 const keyword = ref('')
@@ -173,6 +173,7 @@ function openRequested() {
 }
 
 async function load() {
+  selfManagedMode.value = isSelfManaged()
   if (!getUser()) return uni.navigateTo({ url: '/pages/login/login' })
   try {
     data.value = await api('/my/companies')

@@ -43,9 +43,11 @@ import { api,getUser,daysText,unsetWord,noDatesWord,isSelfManaged,forMode } from
 import ApprovalCard from '../../components/ApprovalCard.vue'
 import { closeOnBack,useBackClose } from '../../lib/back-close'
 const plates=ref([]),summaries=ref([]),details=ref({}),loaded=ref(false),selectedPlateId=ref(''),flipped=ref(false),mode=ref(uni.getStorageSync('plateView')||'cards'),keyword=ref(''),filter=ref('')
-const healthLabel={ok:'正常',due:'快到期',overdue:'已逾期',pending:noDatesWord()},healthTone={ok:'',due:'amber',overdue:'red',pending:'gray'},noteTone={overdue:'note-red',due:'note-amber',upcoming:'note-green',ok:'note-gray'}
+const selfManaged=ref(isSelfManaged())
+const healthLabel=computed(()=>({ok:'正常',due:'快到期',overdue:'已逾期',pending:selfManaged.value?'未填到期日':'資料整理中'}))
+const healthTone={ok:'',due:'amber',overdue:'red',pending:'gray'},noteTone={overdue:'note-red',due:'note-amber',upcoming:'note-green',ok:'note-gray'}
 const idle=p=>p.installationStatus==='未上牌'||p.usageStatus==='暫停使用'
-const usageText=p=>p.rental?`出租：${p.rental.renter}`:idle(p)?'空置':p.usageStatus==='自用'?'自用':isSelfManaged()?'未填用途':'使用狀況確認中'
+const usageText=p=>p.rental?`出租：${p.rental.renter}`:idle(p)?'空置':p.usageStatus==='自用'?'自用':selfManaged.value?'未填用途':'使用狀況確認中'
 const tests={attention:p=>['due','overdue'].includes(p.health),rented:p=>!!p.rental,self:p=>p.usageStatus==='自用'&&!p.rental,idle}
 const filters=computed(()=>[{id:'',name:'全部',count:summaries.value.length},{id:'attention',name:'需注意'},{id:'rented',name:'出租中'},{id:'self',name:'自用'},{id:'idle',name:'空置'}].map(f=>f.id?{...f,count:summaries.value.filter(tests[f.id]).length}:f))
 // 數目為零的篩選不顯示（「全部」除外）
@@ -86,7 +88,7 @@ function deckCardStyle(index,total){
 function setMode(next){mode.value=next;uni.setStorageSync('plateView',next)}
 // The home page can ask for a pre-set filter (e.g. tapping "已逾期").
 const presets={ok:'',due:'attention',overdue:'attention'}
-async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});closeCard();const preset=uni.getStorageSync('plateFilter');if(preset!==''&&preset!=null){filter.value=presets[preset]??'';mode.value='list';uni.removeStorageSync('plateFilter')}try{const [p,overview]=await Promise.all([api('/plate-assets'),api('/my/overview')]);const nextDetails={...details.value};const missing=[];for(const item of p){if(item.cardData&&typeof item.cardData==='object'){nextDetails[item.id]=item}else{missing.push(item)}}plates.value=p;summaries.value=overview.plates;details.value=nextDetails;if(missing.length){const list=await Promise.all(missing.map(item=>api('/plate-assets/'+item.id)));details.value={...details.value,...Object.fromEntries(list.map(item=>[item.id,item]))}}}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
+async function load(){selfManaged.value=isSelfManaged();if(!getUser())return uni.navigateTo({url:'/pages/login/login'});closeCard();const preset=uni.getStorageSync('plateFilter');if(preset!==''&&preset!=null){filter.value=presets[preset]??'';mode.value='list';uni.removeStorageSync('plateFilter')}try{const [p,overview]=await Promise.all([api('/plate-assets'),api('/my/overview')]);const nextDetails={...details.value};const missing=[];for(const item of p){if(item.cardData&&typeof item.cardData==='object'){nextDetails[item.id]=item}else{missing.push(item)}}plates.value=p;summaries.value=overview.plates;details.value=nextDetails;if(missing.length){const list=await Promise.all(missing.map(item=>api('/plate-assets/'+item.id)));details.value={...details.value,...Object.fromEntries(list.map(item=>[item.id,item]))}}}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
 onShow(load)
 import PlateChip from '../../components/PlateChip.vue'
 </script>

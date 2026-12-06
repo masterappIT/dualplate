@@ -325,14 +325,14 @@ class PlateDetailPageState extends State<PlateDetailPage> {
   // 上傳批文卡：先選正面或背面；還沒有正本時直接對框讀取，已有正本才再選「只保存正本」或「上傳並讀取內容」
   Future<void> uploadCard(J p) async {
     final face = await choose(context, '上傳哪一面？', const ['正面', '背面']);
-    if (face < 0) return;
+    if (face < 0 || !mounted) return;
     final side = face == 0 ? 'front' : 'back';
     if (originalSides(plateDetail['${p['id']}']).isEmpty) return readCard(p, side);
-    if (!mounted) return;
     final mode = await choose(context, '怎樣處理這張相片？', [
       const ChoiceItem('只保存正本', '資料不變，只留相片記錄'),
       ChoiceItem('上傳並讀取內容', forMode('系統讀出卡上的文字填入，顧問會再核對', '系統讀出卡上的文字填入，請核對一次')),
     ]);
+    if (!mounted) return;
     if (mode == 0) {
       await saveCardOriginal(p, side);
     } else if (mode == 1) {
@@ -378,7 +378,9 @@ class PlateDetailPageState extends State<PlateDetailPage> {
       await reloadSummary(p['id']);
       loadPending();
       hideLoading();
+      if (!mounted) return;
       final why = await askWhy(before, (at(response, 'cardData') as Map?) ?? const {}, uploaded: true);
+      if (!mounted) return;
       if (why is ChangeAsk) {
         _set(() => editingCardId = '');
         return openSelf(why.kind, why.newPlate);
@@ -627,22 +629,23 @@ class PlateDetailPageState extends State<PlateDetailPage> {
       ('資料有錯字', forMode('直接修改，顧問會再核對', '直接修改'), fixTypo),
     ];
     final i = await choose(context, '這個牌照有甚麼變動？', [for (final o in options) ChoiceItem(o.$1, o.$2)]);
-    if (i >= 0) await options[i].$3();
+    if (i >= 0 && mounted) await options[i].$3();
   }
 
   Future<void> doneSelf() async {
     final own = ownChanges(plate0?['route']);
     final i = await choose(context, '你自己辦好了甚麼？', own.map((x) => x.$1).toList());
-    if (i >= 0) openSelf(own[i].$2);
+    if (i >= 0 && mounted) openSelf(own[i].$2);
   }
 
   Future<void> askAdvisor() async {
     final i = await choose(context, forMode('請顧問幫你辦甚麼？', '要交給我們辦甚麼？'), advisorChanges.map((x) => x.$1).toList());
-    if (i >= 0) unawaited(go(requestPath(advisorChanges[i].$2, summary['id'])));
+    if (i >= 0 && mounted) unawaited(go(requestPath(advisorChanges[i].$2, summary['id'])));
   }
 
   Future<void> fixTypo() async {
-    final p = plate0!;
+    final p = plate0;
+    if (p == null) return;
     final list = <(String, VoidCallback)>[
       ('批文卡內容', () {
         editCard(p);
@@ -678,7 +681,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
         case NextAction.registerVehicle:
           await registerVehicle();
         case NextAction.uploadDoc:
-          await uploadDoc(boundVehicles.first, step.doc);
+          if (boundVehicles.isNotEmpty) await uploadDoc(boundVehicles.first, step.doc);
       }
     } finally {
       _set(() => nextBusy = false);

@@ -100,6 +100,7 @@ class RequestsPageState extends State<RequestsPage> with PageShow {
     change(() => submitting = true);
     try {
       final created = Map<String, dynamic>.from(await api('/requests', 'POST', f.body()) as Map);
+      if (!mounted) return;
       change(() => f.submitted(created));
       description.clear();
       toast(submittedToast(f.selfManaged));

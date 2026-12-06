@@ -31,8 +31,8 @@ export function useChoice() {
 // 按鈕用本產品的小圓角，不用 Wot 預設的膠囊形
 const square = { round: false }
 
-export function useConfirm() {
-  const message = useMessage()
+export function useConfirm(selector) {
+  const message = selector ? useMessage(selector) : useMessage()
   // 打開期間登記返回鍵；Wot 用程式關閉時不會回傳結果，所以由這裏回傳 onBack
   function guarded(open, onBack) {
     return new Promise(resolve => {

@@ -55,7 +55,8 @@ Future<bool> openPdf(Uint8List bytes, {String name = '文件.pdf'}) async {
   if (debugOpenPdf != null) return debugOpenPdf!(bytes, name);
   try {
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/$name');
+    final safeName = name.replaceAll(RegExp(r'[/\\]'), '_').replaceAll('..', '_');
+    final file = File('${dir.path}/${safeName.isEmpty ? '文件.pdf' : safeName}');
     await file.writeAsBytes(bytes, flush: true);
     final r = await OpenFilex.open(file.path, type: 'application/pdf', uti: 'com.adobe.pdf');
     return r.type == ResultType.done;

@@ -371,10 +371,22 @@ class Field extends StatefulWidget {
 
 class _FieldState extends State<Field> {
   late final FocusNode focus = widget.focusNode ?? FocusNode();
+  void _onFocus() {
+    if (mounted) setState(() {});
+  }
+
   @override
-  void initState() { super.initState(); focus.addListener(() => setState(() {})); }
+  void initState() {
+    super.initState();
+    focus.addListener(_onFocus);
+  }
+
   @override
-  void dispose() { if (widget.focusNode == null) focus.dispose(); super.dispose(); }
+  void dispose() {
+    focus.removeListener(_onFocus);
+    if (widget.focusNode == null) focus.dispose();
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) {
     final on = focus.hasFocus;

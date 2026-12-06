@@ -198,7 +198,7 @@ class _MessageBox<T> extends StatelessWidget {
   final VoidCallback? onModal;
   @override
   Widget build(BuildContext context) {
-    final curve = CurvedAnimation(parent: animation, curve: _ease, reverseCurve: _ease);
+    final curve = animation.drive(CurveTween(curve: _ease));
     final actions = <Widget>[];
     for (var i = 0; i < buttons.length; i++) {
       if (i > 0) actions.add(const SizedBox(width: 16));
@@ -307,7 +307,7 @@ class _Sheet extends StatelessWidget {
   final List<ChoiceItem> items;
   @override
   Widget build(BuildContext context) {
-    final curve = CurvedAnimation(parent: animation, curve: _ease, reverseCurve: _ease);
+    final curve = animation.drive(CurveTween(curve: _ease));
     final media = MediaQuery.of(context);
     void close([int index = -1]) => Navigator.of(context).pop(index);
     return LayoutBuilder(

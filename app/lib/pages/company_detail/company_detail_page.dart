@@ -31,7 +31,7 @@ class CompanyDetailPage extends StatefulWidget {
 }
 
 class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
-  final bool selfManagedMode = isSelfManaged();
+  bool get selfManagedMode => isSelfManaged();
   Map data = const {'groups': [], 'ungrouped': []};
   List<dynamic> pending = [];
   Map<String, List<dynamic>> filingsMap = {};

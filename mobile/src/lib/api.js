@@ -16,13 +16,23 @@ export const canEntrust = item => isSelfManaged() && item.handledBy === 'you' &&
 export function startEntrust(item) { uni.navigateTo({ url: '/pages/requests/requests?entrust=item&service=' + (entrustServices[item.code] || 'other') + '&item=' + encodeURIComponent(item.name) + (item.plateId ? '&plate=' + encodeURIComponent(item.plateId) : '') }) }
 export function startLongTerm() { uni.navigateTo({ url: '/pages/requests/requests?entrust=long' }) }
 export function getUser() { return uni.getStorageSync('user') || null }
+export function safeDecode(value) { try { return decodeURIComponent(value || '') } catch { return String(value || '') } }
+export function isPlaceholderEmail(email) { return /@(phone|wechat)\.invalid$/i.test(String(email || '')) }
+let loginRedirecting = false
+function redirectLogin() {
+  const pages = getCurrentPages(), here = pages[pages.length - 1]?.route || ''
+  if (loginRedirecting || here === 'pages/login/login') return
+  loginRedirecting = true
+  setTimeout(() => { loginRedirecting = false }, 1500)
+  uni.reLaunch({ url: '/pages/login/login' })
+}
 export function api(path, method = 'GET', data) {
   return new Promise((resolve, reject) => {
     uni.request({ url: base + '/api' + path, method, data,
       header: { authorization: getToken() ? `Bearer ${getToken()}` : '', 'content-type': 'application/json' },
       success(response) {
         if (response.statusCode >= 200 && response.statusCode < 300) return resolve(response.data)
-        if (response.statusCode === 401 && path !== '/login' && !path.startsWith('/wechat/')) { clearSession(); uni.navigateTo({ url: '/pages/login/login' }) }
+        if (response.statusCode === 401 && path !== '/login' && !path.startsWith('/wechat/')) { clearSession(); redirectLogin() }
         // 管理者設定「強制同意」而未同意最新條款：先到條款頁（同一時間只轉一次）
         if (response.statusCode === 403 && response.data?.code === 'TERMS_REQUIRED') openTerms(true)
         reject(Object.assign(new Error(response.data?.error || '操作失敗'), { status: response.statusCode, data: response.data }))

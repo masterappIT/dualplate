@@ -102,6 +102,7 @@ class RentalPageState extends State<RentalPage> with PageShow {
     }
     try {
       final fresh = await api('/my/rentals/$rentalId') as Map;
+      if (!mounted) return;
       final keepDraft = r != null && draft.text != body;
       _set(() => r = fresh);
       if (!keepDraft) draft.text = _s(agreementOf(fresh)['body']);
@@ -126,6 +127,7 @@ class RentalPageState extends State<RentalPage> with PageShow {
     _set(() => busy = true);
     try {
       final fresh = await api('/my/rentals/$rentalId/agreement', 'PUT', {'body': draft.text}) as Map;
+      if (!mounted) return;
       _set(() => r = fresh);
       draft.text = body;
       toast('已儲存');
@@ -151,12 +153,15 @@ class RentalPageState extends State<RentalPage> with PageShow {
     _set(() => busy = true);
     try {
       if (draft.text != body) await api('/my/rentals/$rentalId/agreement', 'PUT', {'body': draft.text});
+      if (!mounted) return;
       final result = await api('/my/rentals/$rentalId/send', 'POST', signature != null ? {'signature': signature} : <String, Object>{}) as Map;
+      if (!mounted) return;
       _set(() {
         link = result['link'] is Map ? result['link'] as Map : null;
         r = result;
       });
       draft.text = body;
+      pad.clear();
       loadSigns();
     } catch (e) {
       toast(err(e));
@@ -315,8 +320,12 @@ class RentalPageState extends State<RentalPage> with PageShow {
         ));
       }
     }
-    // 簽名框收起後（發出了、或不用再簽），下次出現時是新的空白框（v-if 重建組件）
-    if (!showPad && pad.strokes.isNotEmpty) pad = SignatureController();
+    // 簽名框收起後（發出了、或不用再簽），清空既有畫筆（不重建控制器免得洩漏）
+    if (!showPad && pad.strokes.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && pad.strokes.isNotEmpty) pad.clear();
+      });
+    }
     return CardBox(margin: EdgeInsets.zero, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children));
   }
 

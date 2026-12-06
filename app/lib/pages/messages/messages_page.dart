@@ -75,9 +75,10 @@ class MessagesPageState extends State<MessagesPage> with PageShow {
     });
     try {
       final r = await api('/my/messages', 'POST', {'body': draft.text}) as Map;
+      if (!mounted) return;
       _set(() => messages = r['messages'] is List ? r['messages'] as List : []);
       draft.clear();
-      if (mounted) showToast(context, '已發送');
+      showToast(context, '已發送');
     } catch (e) {
       _set(() => error = e is ApiError ? e.message : '$e');
     } finally {

@@ -95,7 +95,7 @@ import { useBackClose } from '../../lib/back-close'
 useBackClose()
 import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { api, getUser, money, copyText, openLink, pickPhotos, pickPdf, readBase64, privateImage, forMode } from '../../lib/api'
+import { api, getUser, money, copyText, openLink, pickPhotos, pickPdf, readBase64, privateImage, viewPrivateFile, safeDecode, forMode } from '../../lib/api'
 import { useConfirm } from '../../lib/choice'
 import SignaturePad from '../../components/SignaturePad.vue'
 const confirmBox = useConfirm()
@@ -123,7 +123,7 @@ const next = computed(() => {
   if (mine.length) return { title: `請辦理${mine.join('、')}`, sub: '辦好後按「已辦好？更新」，在「有變動？」填上新資料。辦妥後就開始出租。' }
   return { title: '等候換車、換司機辦妥', sub: '我們辦妥後就會開始出租，並通知你。' }
 })
-onLoad(query => { rentalId = decodeURIComponent(query.id || '') })
+onLoad(query => { rentalId = safeDecode(query.id) })
 async function load() {
   if (!getUser()) return uni.navigateTo({ url: '/pages/login/login' })
   try { const fresh = await api('/my/rentals/' + rentalId); const keepDraft = r.value && draft.value !== r.value.agreement.body; r.value = fresh; if (!keepDraft) draft.value = fresh.agreement.body; loadSigns() } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) }
@@ -163,7 +163,7 @@ async function uploadSigned(kind) {
   } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) } finally { busy.value = false }
 }
 async function viewSigned() {
-  try { const src = await privateImage('/my/rentals/' + rentalId + '/signed'); if (src.startsWith('data:application/pdf')) openLink(src); else uni.previewImage({ urls: [src] }) } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) }
+  try { const src = await privateImage('/my/rentals/' + rentalId + '/signed'); if (src.startsWith('data:application/pdf')) await viewPrivateFile('/my/rentals/' + rentalId + '/signed', '租牌協議.pdf'); else uni.previewImage({ urls: [src] }) } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) }
 }
 async function cancel() {
   if (await confirmBox.ask({ title: '取消這次出租？', msg: forMode('已發出的連結會作廢；已開的換車、換司機工單，顧問會聯絡你。', '已發出的連結會作廢；已開的換車、換司機工單，我們會聯絡你。'), ok: '取消出租', cancel: '不取消', danger: true }) !== 'confirm') return

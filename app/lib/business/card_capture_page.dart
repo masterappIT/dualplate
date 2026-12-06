@@ -359,7 +359,7 @@ class CardCapturePageState extends State<CardCapturePage> {
     final a = points[0], b = points[1];
     final gap = (a - b).distance, cx = (a.dx + b.dx) / 2, cy = (a.dy + b.dy) / 2;
     final pinch = _pinch;
-    if (pinch != null) {
+    if (pinch != null && pinch.gap > 0) {
       setState(() {
         view.x += cx - pinch.cx;
         view.y += cy - pinch.cy;

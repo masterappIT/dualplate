@@ -40,6 +40,8 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
   final search = TextEditingController();
   late final AnimationController overlayIn = AnimationController(vsync: this, duration: VehiclesStyle.overlayIn);
   late final AnimationController focusIn = AnimationController(vsync: this, duration: VehiclesStyle.focusIn);
+  late final CurvedAnimation _overlayCurve = CurvedAnimation(parent: overlayIn, curve: Motion.ease);
+  late final CurvedAnimation _focusCurve = CurvedAnimation(parent: focusIn, curve: VehiclesStyle.focusCurve);
 
   @override
   String get showPath => '/vehicles';
@@ -85,6 +87,8 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
   @override
   void dispose() {
     search.dispose();
+    _overlayCurve.dispose();
+    _focusCurve.dispose();
     overlayIn.dispose();
     focusIn.dispose();
     super.dispose();
@@ -326,8 +330,8 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
   // .wallet-overlay：深色遮罩（只蓋頁面內容）＋置中的 .wallet-focus 卡；點遮罩關閉
   Widget _focus(Map p) {
     final local = p['local_plate'];
-    final overlay = CurvedAnimation(parent: overlayIn, curve: Motion.ease);
-    final focus = CurvedAnimation(parent: focusIn, curve: VehiclesStyle.focusCurve);
+    final overlay = _overlayCurve;
+    final focus = _focusCurve;
     return FadeTransition(
       opacity: overlay,
       child: GestureDetector(

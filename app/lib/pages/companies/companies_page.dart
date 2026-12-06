@@ -57,7 +57,7 @@ class _GroupSummary {
 }
 
 class CompaniesPageState extends State<CompaniesPage> with PageShow {
-  final bool selfManagedMode = isSelfManaged();
+  bool get selfManagedMode => isSelfManaged();
   Map data = const {'groups': [], 'ungrouped': []};
   bool loaded = false;
   String keyword = '';
@@ -197,7 +197,7 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
       for (final c in listOf(data['ungrouped']).whereType<Map>())
         _buildSummary(
           id: jsString(c['id']),
-          name: jsString(c['name']),
+          name: truthy(c['name']) ? jsString(c['name']) : (truthy(c['nameEn']) ? jsString(c['nameEn']) : '未命名公司'),
           members: [c],
           plates: const [],
           deadlines: listOf(c['deadlines']),
@@ -329,9 +329,9 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
 
   Widget _entityNode(Map c, {required bool isFirst, required bool isLast, required bool showRail}) {
     final cn = c['jurisdiction'] == '內地';
-    final name = jsString(c['name']);
-    final nameEn = jsString(c['nameEn']);
-    final status = jsString(c['status']);
+    final name = truthy(c['name']) ? jsString(c['name']) : '';
+    final nameEn = truthy(c['nameEn']) ? jsString(c['nameEn']) : '';
+    final status = truthy(c['status']) ? jsString(c['status']) : '';
     final info = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (showRail)
         Row(children: [

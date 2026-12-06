@@ -108,13 +108,15 @@
 import { computed, ref, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { api, getUser, openPlate, selfHandled, isSelfManaged, showSelfTag, forMode } from '../../lib/api'
+import { useBackClose } from '../../lib/back-close'
 import { useConfirm } from '../../lib/choice'
 import PlateChip from '../../components/PlateChip.vue'
 import CompanyEditor from '../../components/CompanyEditor.vue'
 import DueDate from '../../components/DueDate.vue'
 
+useBackClose()
 const confirmBox = useConfirm()
-const selfManagedMode = isSelfManaged()
+const selfManagedMode = ref(isSelfManaged())
 const targetGroupId = ref('')
 const targetCompanyId = ref('')
 const data = ref({ groups: [], ungrouped: [] })
@@ -184,7 +186,7 @@ async function fillDate(d, date) {
   try {
     await api('/my/dates', 'PUT', { ownerType: d.ownerType, ownerId: d.ownerId, code: d.code, expiresOn: date })
     await load()
-    uni.showToast({ title: selfManagedMode ? '已記錄，到期前會提醒你' : '已記錄，顧問會再核對', icon: 'none' })
+    uni.showToast({ title: selfManagedMode.value ? '已記錄，到期前會提醒你' : '已記錄，顧問會再核對', icon: 'none' })
   } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) }
 }
 
@@ -236,6 +238,7 @@ async function undoDone() {
 }
 
 async function load() {
+  selfManagedMode.value = isSelfManaged()
   if (!getUser()) return uni.navigateTo({ url: '/pages/login/login' })
   try {
     data.value = await api('/my/companies')

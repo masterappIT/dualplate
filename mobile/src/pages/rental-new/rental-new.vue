@@ -73,7 +73,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { api, getUser, isSelfManaged } from '../../lib/api'
+import { api, getUser, isSelfManaged, safeDecode } from '../../lib/api'
 const selfManaged = isSelfManaged()
 let plateId = ''
 const options = ref(null), loaded = ref(false), busy = ref(false)
@@ -84,7 +84,7 @@ const sameCar = (a, b) => String(a || '').replace(/\s/g, '').toUpperCase() === S
 // 換了車才要換車；有新司機才要換司機（與後台判斷一致）
 const needed = computed(() => [...(!useCurrent.value && vehiclePlate.value.trim() && !sameCar(vehiclePlate.value, options.value?.currentVehicle) ? [{ kind: 'vehicle', name: '換車' }] : []), ...(newDriver.value.trim() ? [{ kind: 'driver', name: '換司機' }] : [])])
 const cents = text => { const value = Number(String(text || '').replace(/,/g, '')); return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : NaN }
-onLoad(query => { plateId = decodeURIComponent(query.plate || ''); load() })
+onLoad(query => { plateId = safeDecode(query.plate); load() })
 async function load() {
   if (!getUser()) return uni.navigateTo({ url: '/pages/login/login' })
   try {

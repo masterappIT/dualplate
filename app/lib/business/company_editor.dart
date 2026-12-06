@@ -116,10 +116,10 @@ class CompanyEditorState extends State<CompanyEditor> {
   }
 
   void applyLookup(Map item) {
-    final brn = jsString(item['registrationNo']);
-    final name = jsString(item['name']);
-    final nameEn = jsString(item['englishName']);
-    final inc = jsString(item['incorporatedOn']);
+    final brn = truthy(item['registrationNo']) ? jsString(item['registrationNo']) : '';
+    final name = truthy(item['name']) ? jsString(item['name']) : '';
+    final nameEn = truthy(item['englishName']) ? jsString(item['englishName']) : '';
+    final inc = truthy(item['incorporatedOn']) ? jsString(item['incorporatedOn']) : '';
     _set(() {
       if (brn.isNotEmpty) {
         form['registrationNo'] = brn;
@@ -150,7 +150,7 @@ class CompanyEditorState extends State<CompanyEditor> {
       if (!mounted) return;
       if (s != null) {
         ask(context, title: '公司名稱要用簡體字', msg: '建議改為：$s', ok: '套用', cancel: '不用').then((r) {
-          if (r == 'confirm') {
+          if (r == 'confirm' && mounted) {
             _set(() => form['name'] = s);
             ctl['name']!.text = s;
           }

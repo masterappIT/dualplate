@@ -15,12 +15,14 @@ abstract final class Session {
   static Map<String, dynamic>? _user;
   static String? _mode;
   static String? _loginArea;
+  static final _strings = <String, String?>{};
   static Future<void> _writing = Future.value();
   // 登入、退出登入、登入失效時加一：線上客服的背景網頁聽這個，登入後開始、退出後收起（business/support_unread.dart）
   static final changes = ValueNotifier<int>(0);
 
   // 啟動時讀入；測試可重複呼叫
   static Future<void> load() async {
+    _strings.clear();
     _prefs = await SharedPreferences.getInstance();
     _token = await _secure.read(key: 'token');
     final raw = _prefs!.getString('user');
@@ -45,17 +47,23 @@ abstract final class Session {
   static String? get serviceMode => _mode;
   static String? get loginArea => _loginArea;
 
-  // 登入成功：存 token 和 user，刪掉上一個帳戶記下的自管／托管
+  // 登入成功：存 token 和 user，刪掉上一個帳戶記下的自管／托管與畫面緩存
   static void save(Map<String, dynamic> result) {
     final token = result['token'], user = result['user'];
     _token = token?.toString();
     _user = user is Map<String, dynamic> ? user : null;
     _mode = null;
+    _strings['homeCache'] = null;
+    _strings['platesCache'] = null;
+    _strings['companiesCache'] = null;
     changes.value++;
     _write(() async {
       await (_token == null ? _secure.delete(key: 'token') : _secure.write(key: 'token', value: _token));
       await (_user == null ? _prefs?.remove('user') : _prefs?.setString('user', jsonEncode(_user)));
       await _prefs?.remove('serviceMode');
+      await _prefs?.remove('homeCache');
+      await _prefs?.remove('platesCache');
+      await _prefs?.remove('companiesCache');
     });
     resetTermsCheck();
   }
@@ -65,6 +73,9 @@ abstract final class Session {
     _token = null;
     _user = null;
     _mode = null;
+    _strings['homeCache'] = null;
+    _strings['platesCache'] = null;
+    _strings['companiesCache'] = null;
     changes.value++;
     _write(() async {
       await _secure.delete(key: 'token');
@@ -96,8 +107,11 @@ abstract final class Session {
   }
 
   // 其他本機資料（uni.getStorageSync／setStorageSync）：首頁緩存 homeCache（core/launch.dart）、安卓條款同意框的版本（core/privacy.dart）
-  static String? readString(String key) => _prefs?.getString(key);
-  static void writeString(String key, String value) => _write(() async => _prefs?.setString(key, value));
+  static String? readString(String key) => _strings.containsKey(key) ? _strings[key] : _prefs?.getString(key);
+  static void writeString(String key, String value) {
+    _strings[key] = value;
+    _write(() async => _prefs?.setString(key, value));
+  }
 
   // 只給測試用：直接設定記憶體內的狀態，不寫入
   static void debugSet({String? token, Map<String, dynamic>? user, String? mode}) {

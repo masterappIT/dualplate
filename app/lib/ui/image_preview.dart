@@ -24,7 +24,7 @@ class ImagePreview extends StatefulWidget {
 }
 
 class _ImagePreviewState extends State<ImagePreview> {
-  late int index = widget.current.clamp(0, widget.images.length - 1);
+  late int index = widget.images.isEmpty ? 0 : widget.current.clamp(0, widget.images.length - 1);
   late final PageController pages = PageController(initialPage: index);
   final zooms = <int, TransformationController>{};
   bool zoomed = false;

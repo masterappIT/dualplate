@@ -12,11 +12,23 @@ import '../../ui/loading.dart';
 import '../../ui/toast.dart';
 
 final _originals = <String, Future<Uint8List>>{};
+String? _originalsToken;
+
+void _syncOriginalsSession() {
+  final token = getToken();
+  if (_originalsToken != token) {
+    _originals.clear();
+    _originalsToken = token;
+  }
+}
 
 void forgetCardOriginal(Object? plateId) => _originals.removeWhere((key, _) => key.startsWith('$plateId:'));
 
 // 只給測試用
-void debugForgetAllOriginals() => _originals.clear();
+void debugForgetAllOriginals() {
+  _originals.clear();
+  _originalsToken = null;
+}
 
 class _LoadError implements Exception {
   _LoadError(this.message);
@@ -41,6 +53,7 @@ Future<({Uint8List bytes, String mime})> downloadPrivateWithMime(String path, {S
 Future<Uint8List> downloadPrivate(String path) async => (await downloadPrivateWithMime(path)).bytes;
 
 Future<void> viewCardOriginal(BuildContext context, Object? plateId, List<String> sides, String current) async {
+  _syncOriginalsSession();
   showLoading(context, '正在載入');
   try {
     final images = await Future.wait(sides.map((side) {

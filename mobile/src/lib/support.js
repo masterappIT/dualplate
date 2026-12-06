@@ -2,7 +2,7 @@
 // 只在 H5 網頁版運作；微信小程序打不開 MasterBox 的網域（未備案），supportAvailable 為 false，畫面不放客服卡
 // 不用小視窗的角落按鈕（data-button="none"），由本產品自己的「聯絡客服」按鈕打開；紅點用 unread 事件（「聯絡客服」按鈕和底部「我的」分頁）
 // 已登入時用 setData 帶入客戶資料給客服參考（訪客改得到，不算已驗證；第二步改用伺服器簽的憑證）
-import { api, getUser } from './api'
+import { api, getUser, isPlaceholderEmail } from './api'
 
 const WIDGET = 'https://masterboxapp.masterappinc.com/c/widget.js'
 const LINK = 'DaZ-K0ltDZ--4uZd9hNXXYI_'
@@ -88,7 +88,7 @@ export async function syncSupportData() {
     api('/my/overview').catch(() => null),
     api('/plate-assets').catch(() => null)
   ])
-  const email = user.email && !String(user.email).endsWith('@phone.invalid') ? user.email : ''
+  const email = user.email && !isPlaceholderEmail(user.email) ? user.email : ''
   const mode = overview?.serviceMode || user.serviceMode || ''
   const plateList = Array.isArray(plates) ? plates.map(item => item.mainland_plate).filter(Boolean).join('、') : ''
   const fields = {

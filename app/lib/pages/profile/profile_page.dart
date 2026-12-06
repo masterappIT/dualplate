@@ -121,6 +121,7 @@ class ProfilePageState extends State<ProfilePage> with PageShow {
     _set(() => savingPw = true);
     try {
       await api('/me/password', 'POST', {'currentPassword': pwCurrent.text, 'newPassword': pwNext.text});
+      if (!mounted) return;
       pwCurrent.clear();
       pwNext.clear();
       pwAgain.clear();

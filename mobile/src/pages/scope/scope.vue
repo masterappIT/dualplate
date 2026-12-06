@@ -44,12 +44,12 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { api, getUser } from '../../lib/api'
+import { api, getUser, safeDecode } from '../../lib/api'
 import AdvisorCard from '../../components/AdvisorCard.vue'
 const sections = ref([]), advisor = ref(null), loaded = ref(false), only = ref('')
 // 從牌照頁或公司卡片進來時只看那一個
 const shown = computed(() => only.value ? sections.value.map(section => ({ ...section, owners: section.owners.filter(owner => owner.id === only.value) })).filter(section => section.owners.length) : sections.value)
-onLoad(options => { only.value = decodeURIComponent(options.id || '') })
+onLoad(options => { only.value = safeDecode(options.id) })
 async function load() {
   if (!getUser()) return uni.navigateTo({ url: '/pages/login/login' })
   try {
