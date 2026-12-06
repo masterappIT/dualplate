@@ -44,7 +44,7 @@ class BottomTabs extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(Shell.tabRadius),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: Container(
               key: const ValueKey('tab-bar'),
               height: Shell.tabHeight,

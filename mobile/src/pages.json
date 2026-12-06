@@ -28,6 +28,15 @@
       }
     },
     {
+      "path": "pages/company-detail/company-detail",
+      "style": {
+        "navigationBarTitleText": "公司詳情",
+        "navigationBarBackgroundColor": "#F7F6F1",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F7F6F1"
+      }
+    },
+    {
       "path": "pages/me/me",
       "style": {
         "navigationBarTitleText": "我的",

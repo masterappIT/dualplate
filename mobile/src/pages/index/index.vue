@@ -38,7 +38,7 @@
       </view>
     </view>
     <view v-else-if="selfManaged" class="list-card"><text class="list-title">目前沒有快到期的事項</text><text class="list-sub">到期前會在這裏提醒你；辦好後按「已辦好」。</text></view>
-    <view v-else class="list-card"><text class="list-title">目前不用你做甚麼</text><text class="list-sub">我們負責的事項會按時跟進；需要你提供資料或確認時，會出現在這裏。</text></view>
+    <view v-else class="list-card"><text class="list-title">目前不用你做甚麼</text><text class="list-sub">已委託代辦的事項會由顧問按時跟進；需要你提供資料或確認時，會出現在這裏。</text></view>
 
     <text class="link all-deadlines" @click="goDeadlines">查看全部到期日 ›</text>
 

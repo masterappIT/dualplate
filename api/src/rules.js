@@ -123,6 +123,7 @@ export function computeDeadlines({ rules, owners, tracked, completions, scopes =
     if (owner.facts.retired || owner.facts.stopped) continue
     for (const rule of rules) {
       if (!rule.active || rule.scope !== owner.ownerType || !ruleMatches(rule, owner.facts)) continue
+      if (rule.code === 'hk_nar1' && owner.facts?.companyType === '無限公司') continue
       const scopeOwner = owner.scopeOwner || { type: owner.ownerType, id: owner.ownerId }
       const scope = scopes ? scopes.handling(scopeOwner.type, scopeOwner.id, rule.code, owner.customerId) : { handler: 'us', providerName: '' }
       if (!scope) continue

@@ -174,8 +174,8 @@ void main() {
   group('載入', () {
     testWidgets('頁首：兩塊車牌、狀態、路線和持牌公司', (tester) async {
       await open(tester);
-      expect(find.text('粵ZA123港'), findsOneWidget);
-      expect(find.text('HK1234'), findsOneWidget);
+      expect(find.bySemanticsLabel('內地車牌 粵Z·A123港'), findsOneWidget);
+      expect(find.text('HK 1234'), findsOneWidget);
       expect(find.text('正常'), findsOneWidget);
       expect(find.text('粵港兩地牌 · 測試有限公司'), findsOneWidget);
       expect(find.text('批文有效期至 2027-05-01 · 批文卡 ›'), findsOneWidget);

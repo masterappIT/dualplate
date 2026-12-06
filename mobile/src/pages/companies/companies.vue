@@ -1,147 +1,246 @@
 <template>
   <view class="page companies">
-    <text class="intro">每組公司持有的牌照，以及公司每年要辦的事。</text>
-    <!-- 客戶自己新增公司（docs/tasks/self-managed-fixes-plan.md 第 4 步）：放最上方，與牌照列表的「新增牌照」一致 -->
-    <button class="btn-line add-company" @click="addCompany">＋ 新增公司</button>
-    <view v-for="group in orderedGroups" :key="group.id" class="card group">
-      <view v-if="group.plates.length || groupUrgent(group)" class="group-head">
-        <text class="group-meta">{{ group.plates.length ? group.plates.length + ' 個牌照' : group.name }}</text>
-        <text v-if="groupUrgent(group)" class="pill" :class="groupUrgent(group).tone">{{ groupUrgent(group).text }}</text>
+    <view class="header-bar">
+      <view class="header-stat">
+        <text class="stat-num num">{{ orderedGroups.length }}</text>
+        <text class="stat-label">組公司</text>
+        <text v-if="overdueGroupCount" class="stat-dot red">· {{ overdueGroupCount }} 組需處理</text>
       </view>
-      <text v-if="!group.offshore.length && !group.mainland.length" class="list-title">{{ group.name }}</text>
-      <view v-for="c in [...group.offshore, ...group.mainland]" :id="'company-'+c.id" :key="c.id" class="company-box" :class="c.jurisdiction==='內地' ? 'is-cn' : 'is-local'">
-        <view class="row company-head">
-          <text class="jur-badge" :class="c.jurisdiction==='內地' ? 'jur-cn' : 'jur-local'">{{ c.jurisdiction }}公司</text>
-          <text v-if="c.status!=='存續'" class="pill" :class="c.status==='已註銷'?'gray':'amber'">{{ c.status }}</text>
+      <button class="add-pill" @click="addCompany">＋ 新增公司</button>
+    </view>
+
+    <view v-if="orderedGroups.length + ungroupedList.length > 2" class="search-shell">
+      <input class="search-input" v-model="keyword" placeholder="搜尋公司名稱或車牌…" />
+      <text v-if="keyword" class="search-clear" @click="keyword = ''">×</text>
+    </view>
+
+    <view
+      v-for="g in visibleGroups"
+      :key="g.id"
+      class="dossier-card"
+      :class="g.toneClass"
+      @click="openGroup(g.id)"
+    >
+      <view class="dossier-head">
+        <view class="plate-wrap">
+          <template v-if="g.plates.length">
+            <PlateChip v-for="(part, i) in plateParts(g.plates[0].label)" :key="i" :plate="part" />
+            <text v-if="g.plates.length > 1" class="more-badge num">+{{ g.plates.length - 1 }}</text>
+          </template>
+          <text v-else class="group-fallback">{{ g.name }}</text>
         </view>
-        <text class="company-name">{{ c.name }}</text><text v-if="c.jurisdiction==='香港'" class="company-sub"><text :class="!c.nameEn?'note-amber':''">{{ c.nameEn || '未填英文名稱' }}</text></text>
-        <text v-if="c.registrationNo" class="company-meta"><text class="meta-k">{{ regLabel(c) }} </text><text class="meta-v num">{{ c.registrationNo }}</text></text>
-        <text v-if="c.incorporatedOn" class="company-meta"><text class="meta-k">成立日期 </text><text class="meta-v num">{{ c.incorporatedOn }}</text></text>
-        <text v-if="isPending('company',c.id)" class="pill amber pending-tag">已修改，待核對</text>
-        <view class="company-links"><text class="link edit-link" @click="toggle(c.id)">{{ editingId===c.id ? '收起' : '修改公司資料 ›' }}</text><text v-if="!selfManagedMode" class="link edit-link" @click="openScope(c.id)">委託內容 ›</text></view>
-        <CompanyEditor v-if="editingId===c.id" :company="c" @close="editingId=''" @saved="saved" />
-        <view v-if="filings[c.id]?.length" class="filings">
-          <text class="filing-title">每月報帳</text>
-          <view class="filing-grid">
-            <view v-for="f in filings[c.id].slice(0,3)" :key="f.period" class="filing-cell">
-              <text class="filing-month num">{{ Number(f.period.slice(5)) }}月</text>
-              <text class="pill" :class="filingTone(f)">{{ filingWord(f) }}</text>
+        <text v-if="g.urgent" class="pill" :class="g.urgent.tone">{{ g.urgent.text }}</text>
+        <text v-else class="pill">正常</text>
+      </view>
+
+      <view class="dossier-body">
+        <view class="pair-rail" :class="{ single: g.members.length <= 1 }">
+          <view v-for="(c, idx) in g.members" :key="c.id" class="entity-node">
+            <view class="rail-col">
+              <view class="node-dot" :class="c.jurisdiction === '內地' ? 'cn' : 'hk'" />
+              <view v-if="idx < g.members.length - 1" class="rail-line" />
+            </view>
+            <view class="entity-info">
+              <view class="entity-top">
+                <text class="entity-tag" :class="c.jurisdiction === '內地' ? 'cn' : 'hk'">{{ jurShort(c) }}</text>
+                <text v-if="c.status && c.status !== '存續'" class="pill mini" :class="c.status === '已註銷' ? 'gray' : 'amber'">{{ c.status }}</text>
+              </view>
+              <text class="entity-name" :class="{ 'is-primary': idx === 0 }">{{ c.name || c.nameEn || '未命名公司' }}</text>
+              <text v-if="c.jurisdiction === '香港' && c.name && c.nameEn" class="entity-en">{{ c.nameEn }}</text>
             </view>
           </view>
         </view>
       </view>
-      <text v-if="!group.offshore.length" class="company-sub missing">香港／澳門公司資料待補充</text>
-      <text v-if="!group.mainland.length" class="company-sub missing">內地公司資料待補充</text>
-      <view v-if="group.plates.length" class="block"><text class="side-label">持有的牌照</text>
-        <view v-for="p in group.plates" :key="p.id" class="plate-line" @click="openPlate(p.id)"><view class="plates"><PlateChip v-for="(part,i) in plateParts(p.label)" :key="i" :plate="part" /><text v-if="!plateParts(p.label).length" class="company-sub">車牌待補充</text></view><text class="chev">›</text></view>
-      </view>
-      <view v-if="group.deadlines.length" class="block"><text class="side-label">公司事項</text>
-        <view v-for="(d,index) in group.deadlines" :key="index" class="row deadline"><view class="grow"><view class="item-head"><text class="item-name">{{ d.name }}</text><text v-if="showSelfTag(d)" class="who">{{ selfHandled }}</text></view><text class="company-sub">{{ d.ownerLabel }}</text><text v-if="isPending(d.ownerType,d.ownerId,'date:'+d.code)" class="pill amber pending-tag">已修改，待核對</text></view><picker v-if="d.editable" mode="date" :value="d.dueOn" @change="saveDate(d,$event.detail.value)"><view class="date-edit"><DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" /><text class="link">修改</text></view></picker><view v-else class="date-edit"><DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" /></view></view>
-      </view>
-      <!-- 還沒有填日期（docs/tasks/self-managed-fixes-plan.md 第 2 步）：只列你自行辦理的事項；填了到期日就移到上面 -->
-      <view v-if="group.undated?.length" class="block"><text class="side-label">還沒有填日期</text>
-        <view v-for="(d,index) in group.undated" :key="'u'+index" class="row deadline"><view class="grow"><text class="item-name">{{ d.name }}</text><text class="company-sub">{{ d.ownerLabel }}</text><text v-if="d.hint" class="company-sub">{{ companyHint(d.hint) }}</text></view><picker v-if="d.fill==='date'" mode="date" @change="fillDate(d,$event.detail.value)"><view class="date-edit"><text class="link">填日期</text></view></picker></view>
-        <text class="company-sub undated-note">填上到期日後，到期前會提醒你。</text>
-      </view>
-    </view>
-    <view v-for="c in data.ungrouped" :id="'company-'+c.id" :key="c.id" class="card group">
-      <view class="company-box" :class="c.jurisdiction==='內地' ? 'is-cn' : 'is-local'">
-        <view class="row company-head">
-          <text class="jur-badge" :class="c.jurisdiction==='內地' ? 'jur-cn' : 'jur-local'">{{ c.jurisdiction }}公司</text>
-          <text v-if="c.status!=='存續'" class="pill gray">{{ c.status }}</text>
+
+      <view class="dossier-foot" :class="g.footTone">
+        <view class="foot-left">
+          <view class="foot-dot" :class="g.footTone" />
+          <text v-if="g.nextDeadline" class="foot-text">{{ g.nextDeadline.name }} · {{ dueSummary(g.nextDeadline) }}</text>
+          <text v-else-if="g.undatedCount" class="foot-text">尚有 {{ g.undatedCount }} 項待補日期</text>
+          <text v-else class="foot-text">查看公司資料與年度事項</text>
         </view>
-        <text class="company-name">{{ c.name }}</text><text v-if="c.jurisdiction==='香港'" class="company-sub"><text :class="!c.nameEn?'note-amber':''">{{ c.nameEn || '未填英文名稱' }}</text></text>
-        <text v-if="c.registrationNo" class="company-meta"><text class="meta-k">{{ regLabel(c) }} </text><text class="meta-v num">{{ c.registrationNo }}</text></text>
-        <text v-if="isPending('company',c.id)" class="pill amber pending-tag">已修改，待核對</text>
-        <view class="company-links"><text class="link edit-link" @click="toggle(c.id)">{{ editingId===c.id ? '收起' : '修改公司資料 ›' }}</text><text v-if="!selfManagedMode" class="link edit-link" @click="openScope(c.id)">委託內容 ›</text></view>
-        <CompanyEditor v-if="editingId===c.id" :company="c" @close="editingId=''" @saved="saved" />
-      </view>
-      <view v-if="c.deadlines?.length" class="block"><text class="side-label">公司事項</text>
-        <view v-for="(d,index) in c.deadlines" :key="index" class="row deadline"><view class="grow"><view class="item-head"><text class="item-name">{{ d.name }}</text><text v-if="showSelfTag(d)" class="who">{{ selfHandled }}</text></view><text v-if="isPending(d.ownerType,d.ownerId,'date:'+d.code)" class="pill amber pending-tag">已修改，待核對</text></view><picker v-if="d.editable" mode="date" :value="d.dueOn" @change="saveDate(d,$event.detail.value)"><view class="date-edit"><DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" /><text class="link">修改</text></view></picker><view v-else class="date-edit"><DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" /></view></view>
-      </view>
-      <view v-if="c.undated?.length" class="block"><text class="side-label">還沒有填日期</text>
-        <view v-for="(d,index) in c.undated" :key="'u'+index" class="row deadline"><view class="grow"><text class="item-name">{{ d.name }}</text><text v-if="d.hint" class="company-sub">{{ companyHint(d.hint) }}</text></view><picker v-if="d.fill==='date'" mode="date" @change="fillDate(d,$event.detail.value)"><view class="date-edit"><text class="link">填日期</text></view></picker></view>
-        <text class="company-sub undated-note">填上到期日後，到期前會提醒你。</text>
+        <text class="foot-arrow">→</text>
       </view>
     </view>
-    <!-- 自管客戶沒有顧問：說明公司從哪裏來，並可直接拍批文卡建立牌照 -->
-    <view v-if="loaded && !data.groups.length && !data.ungrouped.length && selfManagedMode" class="card empty-library"><text class="list-title">還沒有公司</text><text class="list-sub">登記牌照時，批文卡上的公司會自動加到這裏。</text><button class="primary empty-btn" @click="addPlate">拍批文卡</button></view>
-    <view v-else-if="loaded && !data.groups.length && !data.ungrouped.length" class="card empty">公司資料由你的顧問整理後會顯示在這裏。</view>
+
+    <view
+      v-for="c in visibleUngrouped"
+      :key="c.id"
+      class="dossier-card"
+      :class="c.toneClass"
+      @click="openCompany(c.id)"
+    >
+      <view class="dossier-head">
+        <text class="entity-tag" :class="c.jurisdiction === '內地' ? 'cn' : 'hk'">{{ jurShort(c) }}</text>
+        <text v-if="c.status && c.status !== '存續'" class="pill" :class="c.status === '已註銷' ? 'gray' : 'amber'">{{ c.status }}</text>
+        <text v-else-if="c.urgent" class="pill" :class="c.urgent.tone">{{ c.urgent.text }}</text>
+        <text v-else class="pill">正常</text>
+      </view>
+      <view class="dossier-body">
+        <text class="entity-name is-primary">{{ c.name || c.nameEn || '未命名公司' }}</text>
+        <text v-if="c.jurisdiction === '香港' && c.name && c.nameEn" class="entity-en">{{ c.nameEn }}</text>
+      </view>
+      <view class="dossier-foot" :class="c.footTone">
+        <view class="foot-left">
+          <view class="foot-dot" :class="c.footTone" />
+          <text v-if="c.nextDeadline" class="foot-text">{{ c.nextDeadline.name }} · {{ dueSummary(c.nextDeadline) }}</text>
+          <text v-else-if="c.undatedCount" class="foot-text">尚有 {{ c.undatedCount }} 項待補日期</text>
+          <text v-else class="foot-text">查看公司資料與年度事項</text>
+        </view>
+        <text class="foot-arrow">→</text>
+      </view>
+    </view>
+
+    <view v-if="loaded && (orderedGroups.length || ungroupedList.length) && !visibleGroups.length && !visibleUngrouped.length" class="card empty">沒有符合條件的公司。</view>
+    <view v-if="loaded && !orderedGroups.length && !ungroupedList.length && selfManagedMode" class="card empty-library">
+      <text class="list-title">還沒有公司</text>
+      <text class="list-sub">登記牌照時，批文卡上的公司會自動加到這裏。</text>
+      <button class="primary empty-btn" @click="addPlate">拍批文卡</button>
+    </view>
+    <view v-else-if="loaded && !orderedGroups.length && !ungroupedList.length" class="card empty">公司資料由你的顧問整理後會顯示在這裏。</view>
   </view>
 </template>
 <script setup>
-import { useBackClose } from '../../lib/back-close'
-// 安卓返回鍵先關本頁的彈窗（lib/back-close.js）
-useBackClose()
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { api, getUser, openPlate, selfHandled, isSelfManaged, showSelfTag, forMode } from '../../lib/api'
-const selfManagedMode = isSelfManaged()
-function openScope(id){uni.navigateTo({url:'/pages/scope/scope?id='+id})}
-function addCompany(){uni.navigateTo({url:'/pages/company-new/company-new'})}
-function addPlate(){uni.navigateTo({url:'/pages/plate-create/plate-create'})}
+import { api, getUser, isSelfManaged } from '../../lib/api'
 import PlateChip from '../../components/PlateChip.vue'
-import CompanyEditor from '../../components/CompanyEditor.vue'
-const data=ref({groups:[],ungrouped:[]}),loaded=ref(false),filings=ref({})
-// 客戶自行修改公司資料和到期日：立即生效，顧問再核對
-const pending=ref([]),editingId=ref('')
-const isPending=(type,id,field)=>pending.value.some(x=>x.entityType===type&&x.entityId===id&&(!field||x.field===field))
-const toggle=id=>{editingId.value=editingId.value===id?'':id}
-// 從牌照頁「請補上公司資料」過來：直接打開那間公司的修改表單
-function openRequested(){const id=uni.getStorageSync('editCompany');if(!id)return;uni.removeStorageSync('editCompany');editingId.value=id;setTimeout(()=>uni.pageScrollTo({selector:'#company-'+id,duration:0}),300)}
-async function saved(){editingId.value='';await load()}
-// 這一頁就是「我的公司」：提示改為按「修改公司資料」
-const companyHint=hint=>hint.replace('在「我的公司」','按「修改公司資料」')
-async function fillDate(d,date){if(!date)return;try{await api('/my/dates','PUT',{ownerType:d.ownerType,ownerId:d.ownerId,code:d.code,expiresOn:date});await load();uni.showToast({title:selfManagedMode?'已記錄，到期前會提醒你':'已記錄，顧問會再核對',icon:'none'})}catch(e){uni.showToast({title:e.message,icon:'none'})}}
-async function saveDate(d,date){if(!date||date===d.dueOn)return;try{await api('/my/dates','PUT',{ownerType:d.ownerType,ownerId:d.ownerId,code:d.code,expiresOn:date});await load();uni.showToast({title:forMode('到期日已更新，顧問會再核對','到期日已更新'),icon:'none'})}catch(e){uni.showToast({title:e.message,icon:'none'})}}
-// 客戶看的報帳狀態：只分辦好、辦理中、未開始
-const filingWord=f=>f.status==='已完成'?(f.zeroFiling?'零申報':'已完成'):f.status==='已申報'?'已申報':f.status==='公司已註銷'?'不需申報':['資料已收','會計處理中'].includes(f.status)?'辦理中':'待交資料'
-const filingTone=f=>['已完成','已申報'].includes(f.status)?'':f.status==='公司已註銷'?'gray':f.status==='未開始'?'amber':'blue'
-// 登記號碼按註冊地寫明是甚麼號碼
-const regLabel=c=>c.jurisdiction==='內地'?'統一社會信用代碼':c.jurisdiction==='澳門'?'商業登記編號':'商業登記號碼'
-// 伺服器給的牌照標籤是「內地車牌 · 香港車牌」
-const plateParts=label=>String(label||'').split(' · ').filter(part=>part&&!part.includes('待補'))
-function groupUrgent(g){
-  const list=g.deadlines||[]
-  const overdue=list.filter(d=>d.level==='overdue').length
-  if(overdue)return {text:overdue+' 項已逾期',tone:'red',rank:0}
-  const due=list.filter(d=>d.level==='due').length
-  if(due)return {text:due+' 項快到期',tone:'amber',rank:1}
-  return null
+
+const selfManagedMode = isSelfManaged()
+const data = ref({ groups: [], ungrouped: [] })
+const loaded = ref(false)
+const keyword = ref('')
+
+const levelRank = { overdue: 0, due: 1, upcoming: 2, ok: 3 }
+const jurShort = c => c.jurisdiction === '香港' && c.companyType === '無限公司' ? '香港無限' : `${c.jurisdiction}公司`
+const plateParts = label => String(label || '').split(' · ').filter(part => part && !part.includes('待補'))
+const dueSummary = d => {
+  if (d.daysLeft === 0) return '今天到期'
+  if (typeof d.daysLeft === 'number' && d.daysLeft < 0) return `已過期 ${Math.abs(d.daysLeft)} 天`
+  if (typeof d.daysLeft === 'number') return `${d.daysLeft} 天後到期`
+  return d.dueOn || ''
 }
-const orderedGroups=computed(()=>[...(data.value.groups||[])].sort((a,b)=>(groupUrgent(a)?.rank??2)-(groupUrgent(b)?.rank??2)))
-async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});try{data.value=await api('/my/companies');openRequested();api('/my/pending').then(list=>{pending.value=list}).catch(()=>{pending.value=[]});api('/my/filings').then(list=>{filings.value=Object.fromEntries(list.map(item=>[item.companyId,item.periods]))}).catch(()=>{})}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
+
+function summarizeDeadlines(deadlines, undated) {
+  const sorted = (deadlines || []).slice().sort((a, b) => (levelRank[a.level] ?? 9) - (levelRank[b.level] ?? 9) || String(a.dueOn || '').localeCompare(String(b.dueOn || '')))
+  const overdue = sorted.filter(d => d.level === 'overdue').length
+  const due = sorted.filter(d => d.level === 'due').length
+  const urgent = overdue ? { tone: 'red', text: `已逾期 ${overdue} 項` } : due ? { tone: 'amber', text: `${due} 項快到期` } : null
+  const toneClass = overdue ? 'is-overdue' : due ? 'is-due' : 'is-ok'
+  const footTone = sorted[0]?.level === 'overdue' ? 'red' : sorted[0]?.level === 'due' ? 'amber' : 'neutral'
+  const rank = overdue ? 0 : due ? 1 : (undated || []).length ? 2 : 3
+  return { nextDeadline: sorted[0] || null, undatedCount: (undated || []).length, urgent, toneClass, footTone, rank }
+}
+
+const orderedGroups = computed(() => (data.value.groups || []).map(g => {
+  const members = [...(g.offshore || []), ...(g.mainland || [])]
+  const summary = summarizeDeadlines(g.deadlines, g.undated)
+  return { ...g, members, plates: g.plates || [], ...summary }
+}).sort((a, b) => a.rank - b.rank))
+
+const overdueGroupCount = computed(() => orderedGroups.value.filter(g => g.urgent).length)
+
+const ungroupedList = computed(() => (data.value.ungrouped || []).map(c => ({
+  ...c,
+  ...summarizeDeadlines(c.deadlines, c.undated),
+})).sort((a, b) => a.rank - b.rank))
+
+const visibleGroups = computed(() => {
+  const key = keyword.value.trim().toLowerCase()
+  if (!key) return orderedGroups.value
+  return orderedGroups.value.filter(g => {
+    const hay = [g.name, ...g.members.flatMap(c => [c.name, c.nameEn, c.registrationNo]), ...g.plates.map(p => p.label)].filter(Boolean).join(' ').toLowerCase()
+    return hay.includes(key)
+  })
+})
+
+const visibleUngrouped = computed(() => {
+  const key = keyword.value.trim().toLowerCase()
+  if (!key) return ungroupedList.value
+  return ungroupedList.value.filter(c => [c.name, c.nameEn, c.registrationNo].filter(Boolean).join(' ').toLowerCase().includes(key))
+})
+
+function openGroup(groupId) { uni.navigateTo({ url: `/pages/company-detail/company-detail?groupId=${encodeURIComponent(groupId)}` }) }
+function openCompany(id, edit = false) { uni.navigateTo({ url: `/pages/company-detail/company-detail?id=${encodeURIComponent(id)}${edit ? '&edit=1' : ''}` }) }
+function addCompany() { uni.navigateTo({ url: '/pages/company-new/company-new' }) }
+function addPlate() { uni.navigateTo({ url: '/pages/plate-create/plate-create' }) }
+
+function openRequested() {
+  const id = uni.getStorageSync('editCompany')
+  if (!id) return
+  uni.removeStorageSync('editCompany')
+  openCompany(id, true)
+}
+
+async function load() {
+  if (!getUser()) return uni.navigateTo({ url: '/pages/login/login' })
+  try {
+    data.value = await api('/my/companies')
+    openRequested()
+  } catch (e) {
+    uni.showToast({ title: e.message, icon: 'none' })
+  } finally {
+    loaded.value = true
+  }
+}
 onShow(load)
-import DueDate from '../../components/DueDate.vue'
 </script>
 <style scoped>
-.add-company{width:100%;margin-bottom:16px}
-.empty-library{text-align:center;padding:24px 16px}.empty-btn{width:100%;margin-top:12px}
-.group{padding:12px 16px}
-.group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.group-meta{font-size:var(--fs-meta);font-weight:700;color:var(--ink-3)}
-.company-box{margin-bottom:10px;padding:12px;border-radius:var(--r-card);background:var(--paper);border-left:3px solid var(--jade)}
-.company-box.is-cn{border-left-color:var(--active)}
-.company-head{margin-bottom:4px}
-.jur-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:var(--fs-cap);font-weight:700;line-height:18px}
-.jur-local{background:var(--jade-soft);color:var(--jade)}
-.jur-cn{background:var(--active-bg);color:var(--active)}
-.side-label{display:block;color:var(--ink-3);font-size:var(--fs-meta);font-weight:700;margin-bottom:4px}
-.company-name{display:block;margin-top:2px;font-size:var(--fs-h);font-weight:700;line-height:1.4;color:var(--ink)}
-.company-sub{display:block;margin-top:2px;color:var(--ink-2);font-size:var(--fs-body);line-height:1.5}
-.company-meta{display:block;margin-top:3px;font-size:var(--fs-meta);line-height:1.5}
-.meta-k{color:var(--ink-3);margin-right:6px}.meta-v{color:var(--ink);font-weight:600}
-.missing{padding:8px 0 10px;color:var(--ink-3)}
-.filings{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule)}
-.filing-title{display:block;font-size:var(--fs-cap);color:var(--ink-3);font-weight:700;margin-bottom:6px}
-.filing-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.filing-cell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px;border-radius:var(--r-control);background:var(--card)}
-.filing-month{font-size:var(--fs-meta);color:var(--ink);font-weight:700}
-.block{padding:12px 0;border-top:1px solid var(--rule)}.block:last-child{padding-bottom:0}
-.plate-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
-.plates{display:flex;flex-wrap:wrap;gap:8px}
-.edit-link{display:block;padding-top:10px}.company-links{display:flex;gap:20px}.date-edit{display:flex;align-items:center;gap:8px}
-.item-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.item-head .who{margin-top:0}
-.deadline{padding:8px 0}.undated-note{margin-top:4px}.item-name{display:inline;font-size:var(--fs-h);font-weight:700;line-height:1.4;color:var(--ink)}
+.header-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.header-stat{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.stat-num{font-size:20px;font-weight:800;color:var(--jade-deep);line-height:1}
+.stat-label{font-size:var(--fs-body);font-weight:700;color:var(--ink-2)}
+.stat-dot{font-size:var(--fs-meta);font-weight:700;margin-left:4px}
+.stat-dot.red{color:var(--overdue)}
+.add-pill{margin:0;height:36px;line-height:36px;padding:0 14px;border:0;border-radius:99px;background:var(--jade);color:#fff;font-size:var(--fs-meta);font-weight:700;white-space:nowrap}
+.search-shell{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;margin-bottom:14px;border-radius:99px;background:var(--card);border:1px solid var(--rule)}
+.search-input{flex:1;height:100%;font-size:var(--fs-body);color:var(--ink)}
+.search-clear{font-size:18px;color:var(--ink-3);padding:0 4px;line-height:1}
+
+.dossier-card{margin-bottom:14px;border-radius:14px;background:var(--card);border:1px solid rgba(11,59,48,.09);box-shadow:0 6px 20px rgba(11,59,48,.06);overflow:hidden;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}
+.dossier-card:active{transform:scale(.988);box-shadow:0 2px 8px rgba(11,59,48,.05)}
+.dossier-card.is-overdue{border-color:rgba(194,54,42,.22)}
+.dossier-card.is-due{border-color:rgba(196,122,0,.24)}
+
+.dossier-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:linear-gradient(135deg,#FAFAF7 0%,#F1F6F3 100%);border-bottom:1px solid rgba(11,59,48,.06)}
+.dossier-card.is-overdue .dossier-head{background:linear-gradient(135deg,#FFF9F8 0%,#FDF0EE 100%)}
+.dossier-card.is-due .dossier-head{background:linear-gradient(135deg,#FFFDF7 0%,#FDF5E4 100%)}
+.plate-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;flex:1}
+.more-badge{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 7px;border-radius:99px;background:rgba(11,59,48,.08);color:var(--jade-deep);font-size:11px;font-weight:700}
+.group-fallback{font-size:var(--fs-body);font-weight:700;color:var(--jade-deep)}
+
+.dossier-body{padding:14px 16px 12px}
+.pair-rail{display:flex;flex-direction:column}
+.entity-node{display:flex;align-items:stretch;gap:12px}
+.rail-col{display:flex;flex-direction:column;align-items:center;width:12px;flex-shrink:0;padding-top:6px}
+.node-dot{width:9px;height:9px;border-radius:99px;flex-shrink:0}
+.node-dot.hk{background:var(--jade);box-shadow:0 0 0 3px var(--jade-soft)}
+.node-dot.cn{background:var(--active);box-shadow:0 0 0 3px var(--active-bg)}
+.rail-line{width:1.5px;flex:1;min-height:18px;margin:4px 0;background:linear-gradient(180deg,rgba(15,92,74,.28) 0%,rgba(45,99,166,.28) 100%);border-radius:2px}
+.entity-info{flex:1;min-width:0;padding-bottom:12px}
+.entity-node:last-child .entity-info{padding-bottom:0}
+.entity-top{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+.entity-tag{font-size:11px;font-weight:700;letter-spacing:.02em}
+.entity-tag.hk{color:var(--jade)}
+.entity-tag.cn{color:var(--active)}
+.entity-name{display:block;font-size:15px;font-weight:700;color:var(--ink);line-height:1.38}
+.entity-name.is-primary{font-size:16px;color:var(--jade-deep)}
+.entity-en{display:block;margin-top:2px;font-size:12px;color:var(--ink-3);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill.mini{font-size:11px;padding:1px 6px}
+
+.dossier-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 12px 12px;padding:9px 12px;border-radius:10px;background:var(--paper)}
+.dossier-foot.red{background:var(--overdue-bg)}
+.dossier-foot.amber{background:var(--due-bg)}
+.foot-left{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.foot-dot{width:6px;height:6px;border-radius:99px;background:var(--ink-3);flex-shrink:0}
+.foot-dot.red{background:var(--overdue)}
+.foot-dot.amber{background:var(--due)}
+.foot-text{font-size:var(--fs-meta);font-weight:700;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dossier-foot.red .foot-text{color:var(--overdue)}
+.dossier-foot.amber .foot-text{color:var(--due)}
+.foot-arrow{font-size:14px;font-weight:700;color:var(--ink-3);flex-shrink:0}
+.dossier-foot.red .foot-arrow{color:var(--overdue)}
+.dossier-foot.amber .foot-arrow{color:var(--due)}
+
+.empty-library{text-align:center;padding:24px 16px}.empty-btn{margin-top:14px}
 </style>

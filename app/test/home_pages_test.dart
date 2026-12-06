@@ -3,11 +3,14 @@
 import 'dart:convert';
 import 'package:dualplate/business/approval_card.dart';
 import 'package:dualplate/business/card_capture.dart';
+import 'package:dualplate/business/company_editor.dart';
 import 'package:dualplate/business/page_show.dart';
+import 'package:dualplate/business/plate_chip.dart';
 import 'package:dualplate/business/welcome_guide.dart';
 import 'package:dualplate/core/api.dart';
 import 'package:dualplate/core/session.dart';
 import 'package:dualplate/main.dart';
+import 'package:dualplate/pages/companies/companies_page.dart';
 import 'package:dualplate/pages/login/login_page.dart';
 import 'package:dualplate/pages/notifications/notifications_page.dart';
 import 'package:dualplate/pages/plate_create/plate_create_page.dart';
@@ -304,7 +307,7 @@ void main() {
       await open(tester, '/index');
       await tapText(tester, '香港商業登記證');
       await settle(tester);
-      expect(find.text('每組公司持有的牌照，以及公司每年要辦的事。'), findsOneWidget);
+      expect(find.byType(CompaniesPage), findsOneWidget);
     });
 
     testWidgets('按鈴鐺打開通知', (tester) async {
@@ -514,43 +517,56 @@ void main() {
   });
 
   group('我的公司', () {
-    testWidgets('每組公司：公司名、未填英文名稱（橙）、登記號碼、成立日期', (tester) async {
+    Future<void> openFirstGroup(WidgetTester tester) async {
+      await tapText(tester, '李氏1貿易（香港）有限公司');
+      await settle(tester);
+    }
+
+    testWidgets('每組公司：點進詳情看到公司名、未填英文名稱（橙）、登記號碼、成立日期', (tester) async {
       await open(tester, '/companies');
-      expect([find.text('李氏1貿易（香港）有限公司').evaluate().isNotEmpty, find.text('未填英文名稱').evaluate().length, textContaining('商業登記號碼 7112345').evaluate().length, textContaining('成立日期 2019-03-11').evaluate().length], [true, 1, 1, 1]);
+      await openFirstGroup(tester);
+      expect([find.text('李氏1貿易（香港）有限公司').evaluate().isNotEmpty, find.text('未填英文名稱').evaluate().length, find.text('7112345').evaluate().length, find.text('2019-03-11').evaluate().length], [true, 1, 1, 1]);
     });
 
-    testWidgets('沒有內地公司：「內地公司資料待補充」', (tester) async {
+    testWidgets('沒有內地公司：卡片只列已有成員，詳情只有香港公司分頁', (tester) async {
       await open(tester, '/companies');
-      expect(find.text('內地公司資料待補充'), findsOneWidget);
+      await openFirstGroup(tester);
+      expect([find.text('香港公司').evaluate().isNotEmpty, find.text('內地公司').evaluate().isEmpty], [true, true]);
     });
 
     testWidgets('客戶改過的公司顯示「已修改，待核對」', (tester) async {
       await open(tester, '/companies');
+      await openFirstGroup(tester);
       expect(find.text('已修改，待核對'), findsOneWidget);
     });
 
     testWidgets('每月報帳最近的月份和狀態', (tester) async {
       await open(tester, '/companies');
+      await openFirstGroup(tester);
       expect([find.text('11月').evaluate().length, find.text('待交資料').evaluate().length, find.text('已申報').evaluate().length], [1, 1, 1]);
     });
 
-    testWidgets('托管客戶有「委託內容 ›」', (tester) async {
+    testWidgets('托管客戶有「委託內容」按鈕', (tester) async {
       await open(tester, '/companies');
-      expect(find.text('委託內容 ›'), findsNWidgets(2));
+      await openFirstGroup(tester);
+      expect(find.text('委託內容'), findsOneWidget);
     });
 
-    testWidgets('自管客戶沒有「委託內容 ›」', (tester) async {
+    testWidgets('自管客戶沒有「委託內容」按鈕', (tester) async {
       await open(tester, '/companies', mode: '自管');
-      expect(find.text('委託內容 ›'), findsNothing);
+      await openFirstGroup(tester);
+      expect(find.text('委託內容'), findsNothing);
     });
 
     testWidgets('自行辦理的事項：托管客戶標「自行辦理」', (tester) async {
       await open(tester, '/companies');
+      await openFirstGroup(tester);
       expect(find.text('自行辦理'), findsOneWidget);
     });
 
     testWidgets('還沒有填日期：提示改寫成按「修改公司資料」', (tester) async {
       await open(tester, '/companies');
+      await openFirstGroup(tester);
       expect(find.text('按「修改公司資料」補上地址'), findsOneWidget);
     });
 
@@ -559,24 +575,26 @@ void main() {
       expect(find.text('已註銷'), findsOneWidget);
     });
 
-    testWidgets('「修改公司資料 ›」打開表單（3c 前是佔位），文字變「收起」', (tester) async {
+    testWidgets('「修改公司資料」打開表單', (tester) async {
       await open(tester, '/companies');
-      await tapText(tester, '修改公司資料 ›');
-      expect([find.byKey(const ValueKey('company-editor-placeholder')).evaluate().length, find.text('收起').evaluate().length], [1, 1]);
+      await openFirstGroup(tester);
+      await tapText(tester, '修改公司資料');
+      expect(find.byType(CompanyEditor), findsOneWidget);
     });
 
-    testWidgets('「收起」關閉表單', (tester) async {
+    testWidgets('「取消」關閉表單', (tester) async {
       await open(tester, '/companies');
-      await tapText(tester, '修改公司資料 ›');
-      await tapText(tester, '收起');
-      expect(find.byKey(const ValueKey('company-editor-placeholder')), findsNothing);
+      await openFirstGroup(tester);
+      await tapText(tester, '修改公司資料');
+      await tapText(tester, '取消');
+      expect(find.byType(CompanyEditor), findsNothing);
     });
 
-    testWidgets('從牌照頁「請補上公司資料」過來：直接打開那間公司的表單，記錄用完就刪', (tester) async {
+    testWidgets('從牌照頁「請補上公司資料」過來：直接跳入詳情並打開表單，記錄用完就刪', (tester) async {
       await open(tester, '/companies', prefs: {'flutter.editCompany': 'c1'});
       await settle(tester, 6);
       final prefs = await SharedPreferences.getInstance();
-      expect([find.byKey(const ValueKey('company-editor-placeholder')).evaluate().length, prefs.getString('editCompany')], [1, null]);
+      expect([find.byType(CompanyEditor).evaluate().length, prefs.getString('editCompany')], [1, null]);
     });
 
     testWidgets('沒有公司：自管客戶「還沒有公司」和「拍批文卡」', (tester) async {
@@ -666,7 +684,7 @@ void main() {
 
     testWidgets('辦理記錄用內地車牌標識', (tester) async {
       await open(tester, '/me');
-      expect([find.text('批文及 CRP 續期').evaluate().length, find.text('粵ZA100港').evaluate().length], [1, 1]);
+      expect([find.text('批文及 CRP 續期').evaluate().length, find.byWidgetPredicate((w) => w is PlateChip && w.plate == '粵ZA100港').evaluate().length], [1, 1]);
     });
 
     testWidgets('托管客戶沒有辦理記錄：「還沒有辦理記錄」', (tester) async {

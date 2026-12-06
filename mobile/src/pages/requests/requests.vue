@@ -5,7 +5,7 @@
     <view v-if="!lockedPlate && !fixedService" class="segmented route-switch"><text v-for="r in routes" :key="r" class="seg" :class="{on:route===r}" @click="route=r">{{ r }}服務</text></view>
     <view class="card form-card">
       <template v-if="entrust === 'scope'"><text class="form-title">申請調整委託</text><text class="subtle">{{ entrustItem || '全部委託內容' }}</text></template>
-      <template v-else-if="entrust === 'long'"><text class="form-title">長期委託</text><text class="subtle">由我們負責你指定的事項，按年收固定代辦費；範圍和價錢由我們和你一起定。</text></template>
+      <template v-else-if="entrust === 'long'"><text class="form-title">長期委託</text><text class="subtle">由顧問跟進你指定的事項，按年收固定代辦費；範圍和價錢由顧問和你一起定。</text></template>
       <template v-else><text class="form-title">要辦甚麼？</text><text class="subtle">不確定就選「其他代辦要求」，寫下情況即可。</text></template>
       <view v-if="!fixedService" class="chips"><text v-for="s in shownServices" :key="s.code" class="chip" :class="{active:serviceCode===s.code}" @click="pickService(s.code)">{{ s.name }}</text></view>
       <text v-if="selfManaged && serviceCode && !fixedService" class="price-hint">{{ priceText }}</text>

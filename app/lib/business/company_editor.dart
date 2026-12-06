@@ -14,18 +14,24 @@ import '../ui/toast.dart';
 import '../ui/tokens.dart';
 
 const taxpayerTypes = ['小規模納稅人', '一般納稅人'];
+const hkCompanyTypes = ['有限公司', '無限公司'];
 
 String regLabelOf(Object? jurisdiction) => jurisdiction == '內地' ? '統一社會信用代碼' : jurisdiction == '澳門' ? '商業登記編號' : '商業登記號碼';
 
 // 表單初值：沒有的欄位當作空字串（c.name||''）
 Map<String, String> companyForm(Map c) => {
       for (final key in const ['name', 'nameEn', 'registrationNo', 'companyNumber', 'incorporatedOn', 'taxpayerType']) key: truthy(c[key]) ? jsString(c[key]) : '',
+      'companyType': truthy(c['companyType']) ? jsString(c['companyType']) : '有限公司',
     };
 
 // 送出的內容（payload）
 Map<String, Object?> companyPayload(Object? jurisdiction, Map<String, String> f) {
   final body = <String, Object?>{'name': f['name'], 'registrationNo': f['registrationNo'], 'incorporatedOn': f['incorporatedOn']};
-  if (jurisdiction == '香港') body.addAll({'nameEn': f['nameEn'], 'companyNumber': f['companyNumber']});
+  if (jurisdiction == '香港') {
+    final rawCt = f['companyType'] ?? '';
+    final ct = rawCt.isEmpty ? '有限公司' : rawCt;
+    body.addAll({'companyType': ct, 'nameEn': f['nameEn'], 'companyNumber': ct == '無限公司' ? '' : f['companyNumber']});
+  }
   if (jurisdiction == '內地' && (f['taxpayerType'] ?? '').isNotEmpty) body['taxpayerType'] = f['taxpayerType'];
   return body;
 }
@@ -192,12 +198,22 @@ class CompanyEditorState extends State<CompanyEditor> {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.card)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (j == '香港') ...[
+          const FieldLabel('公司性質'),
+          Chips(children: [
+            for (final t in hkCompanyTypes)
+              Chip(t, active: (form['companyType'] ?? '有限公司') == t, onTap: () => _set(() => form['companyType'] = t)),
+          ]),
+        ],
         const FieldLabel('公司名稱'),
         _input('name', j == '內地' ? '按營業執照填寫（簡體字）' : j == '香港' ? '按商業登記證填寫（無中文名可留空）' : '按商業登記證填寫'),
-        if (j == '香港') ...[const FieldLabel('英文名稱'), _input('nameEn', '按公司註冊證書填寫')],
+        if (j == '香港') ...[
+          FieldLabel(form['companyType'] == '無限公司' ? '英文名稱（選填）' : '英文名稱'),
+          _input('nameEn', form['companyType'] == '無限公司' ? '如有英文名稱可填寫' : '按公司註冊證書填寫'),
+        ],
         FieldLabel(regLabel),
         _input('registrationNo', '按證件填寫$regLabel'),
-        if (j == '香港') ...[_lookupBox(), const FieldLabel('公司編號'), _input('companyNumber', '公司註冊證書上的編號')],
+        if (j == '香港' && form['companyType'] != '無限公司') ...[_lookupBox(), const FieldLabel('公司編號'), _input('companyNumber', '公司註冊證書上的編號')],
         const FieldLabel('成立日期'),
         PickerBox(
           text: form['incorporatedOn']!.isNotEmpty ? form['incorporatedOn']! : '選擇日期',

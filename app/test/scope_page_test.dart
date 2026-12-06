@@ -62,7 +62,7 @@ void main() {
     await tester.pumpWidget(const DualplateApp(initialLocation: '/scope'));
     await settle(tester);
     expect(scopeLoads, 1);
-    expect(find.text('我們負責 2 項'), findsWidgets);
+    expect(find.text('已委託代辦 2 項'), findsWidgets);
 
     // 點牌照，推入 /scope?id=p1
     await tester.tap(find.text('粵ZA100港').first);
@@ -74,6 +74,6 @@ void main() {
     GoRouter.of(tester.element(find.text('粵ZA100港').last)).pop();
     await settle(tester);
     expect(scopeLoads, 3);
-    expect(find.text('我們負責 2 項 · 你自行辦理 1 項'), findsWidgets);
+    expect(find.text('已委託代辦 2 項 · 自行辦理 1 項'), findsWidgets);
   });
 }

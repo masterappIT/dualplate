@@ -17,7 +17,7 @@ List<dynamic> ownersOf(List<Map> sections) => [for (final s in sections) ...list
 // 數目為 0 的那半句不寫
 String ownerCounts(Object? owner) {
   final us = listOf(at(owner, 'us')).length, you = listOf(at(owner, 'you')).length;
-  final text = [us > 0 ? '我們負責 $us 項' : '', you > 0 ? '你自行辦理 $you 項' : ''].where((s) => s.isNotEmpty).join(' · ');
+  final text = [us > 0 ? '已委託代辦 $us 項' : '', you > 0 ? '自行辦理 $you 項' : ''].where((s) => s.isNotEmpty).join(' · ');
   return text.isEmpty ? '暫時沒有委託事項' : text;
 }
 
@@ -27,7 +27,7 @@ String scopeSummary(List<Map> shown, String only) {
   if (only.isNotEmpty) return owners.isNotEmpty && !truthy(at(owners.first, 'stopped')) ? ownerCounts(owners.first) : '';
   if (owners.isEmpty) return '';
   final plates = owners.where((o) => at(o, 'type') == 'plate').length, companies = owners.length - plates;
-  return '${[plates > 0 ? '$plates 個牌照' : '', companies > 0 ? '$companies 間公司' : ''].where((s) => s.isNotEmpty).join(' · ')}。按進去看哪些事由我們負責、哪些由你自行辦理。';
+  return '${[plates > 0 ? '$plates 個牌照' : '', companies > 0 ? '$companies 間公司' : ''].where((s) => s.isNotEmpty).join(' · ')}。按進去看哪些事已委託代辦、哪些由你自行辦理。';
 }
 
 // 申請調整委託：開「其他代辦要求」，標題自動帶牌照或公司；牌照的會鎖定那個牌照

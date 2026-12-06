@@ -116,8 +116,8 @@ void main() {
 
   group('修改公司資料', () {
     final form = {'name': 'N', 'nameEn': 'E', 'registrationNo': 'R', 'companyNumber': 'C', 'incorporatedOn': '2020-01-01', 'taxpayerType': '一般納稅人'};
-    test('香港公司：多送英文名稱和公司編號', () {
-      expect(companyPayload('香港', form), {'name': 'N', 'registrationNo': 'R', 'incorporatedOn': '2020-01-01', 'nameEn': 'E', 'companyNumber': 'C'});
+    test('香港公司：多送公司性質、英文名稱和公司編號', () {
+      expect(companyPayload('香港', form), {'name': 'N', 'registrationNo': 'R', 'incorporatedOn': '2020-01-01', 'companyType': '有限公司', 'nameEn': 'E', 'companyNumber': 'C'});
     });
     test('澳門公司：只送共同欄位', () {
       expect(companyPayload('澳門', form), {'name': 'N', 'registrationNo': 'R', 'incorporatedOn': '2020-01-01'});
@@ -129,8 +129,8 @@ void main() {
     test('登記號碼的名稱按司法區', () {
       expect([regLabelOf('內地'), regLabelOf('澳門'), regLabelOf('香港')], ['統一社會信用代碼', '商業登記編號', '商業登記號碼']);
     });
-    test('表單初值：沒有的欄位是空字串', () {
-      expect(companyForm({'name': '李氏', 'nameEn': null}), {'name': '李氏', 'nameEn': '', 'registrationNo': '', 'companyNumber': '', 'incorporatedOn': '', 'taxpayerType': ''});
+    test('表單初值：沒有的欄位是空字串，公司性質預設有限公司', () {
+      expect(companyForm({'name': '李氏', 'nameEn': null}), {'name': '李氏', 'nameEn': '', 'registrationNo': '', 'companyNumber': '', 'incorporatedOn': '', 'taxpayerType': '', 'companyType': '有限公司'});
     });
     test('伺服器的簡體建議', () {
       expect(suggestionOf(ApiError('要用簡體字', data: {'suggestion': '李氏贸易'})), '李氏贸易');

@@ -16,10 +16,10 @@ const levelRank = { overdue: 0, due: 1, upcoming: 2, ok: 3 }
 const markableCodes = new Set(['inspection', 'new_card_filing', 'mo_vehicle_tax'])
 // 車輛通行文件（管理者 2026-11-04）：禁區紙、澳門通行證、海關及邊檢備案，自管、托管客戶都看得到、都可以自己填，顯示在「車輛與證件」
 const vehiclePermitCodes = ['hk_crp', 'mo_permit', 'customs_filing']
-const publicDeadline = (item, editable = false) => ({ code: item.ruleCode, editable, handledBy: item.handler === 'client' ? 'you' : 'us', name: item.name, ownerType: item.ownerType, ownerId: item.ownerId, ownerLabel: item.ownerLabel, dueOn: item.dueOn, daysLeft: item.daysLeft, level: item.level, detail: item.method === 'expiry' ? '' : item.detail, ...(markableCodes.has(item.ruleCode) && item.completable ? { markable: true, period: item.period } : {}) })
+const publicDeadline = (item, editable = false) => ({ code: item.ruleCode, editable, handledBy: item.handler === 'client' ? 'you' : 'us', name: item.name, ownerType: item.ownerType, ownerId: item.ownerId, ownerLabel: item.ownerLabel, dueOn: item.dueOn, daysLeft: item.daysLeft, level: item.level, detail: item.method === 'expiry' ? '' : item.detail, ...(markableCodes.has(item.ruleCode) && item.completable ? { markable: true, period: item.period } : {}), ...(item.ownerType === 'company' && item.handler === 'client' && item.completable ? { selfCompletable: true, period: item.period } : {}) })
 const plateLabel = plate => `${plate.mainland_plate || '內地車牌待補'} · ${plate.local_plate || '港澳車牌待補'}`
 const companyStatus = company => company.status || '存續'
-const companyFields = item => ({ id: item.id, name: item.name, nameEn: item.name_en || '', jurisdiction: item.jurisdiction, registrationNo: item.registration_no || '', companyNumber: item.company_number || '', incorporatedOn: item.incorporated_on || '', taxpayerType: item.taxpayer_type || '', status: companyStatus(item) })
+const companyFields = item => ({ id: item.id, name: item.name, nameEn: item.name_en || '', jurisdiction: item.jurisdiction, companyType: item.jurisdiction === '香港' ? (item.company_type || '有限公司') : '', registrationNo: item.registration_no || '', companyNumber: item.company_number || '', incorporatedOn: item.incorporated_on || '', taxpayerType: item.taxpayer_type || '', status: companyStatus(item) })
 // 更新紀錄裡的內部狀態字眼換成客戶看得懂的說法
 const customerWords = text => String(text || '').replace(/待客戶提供|待客戶配合|待開始|新要求|待收件|進行中/g, word => requestStatus(word)).replace(/：待辦$/, '：待處理')
 export const requestStatus = status => ({ '待開始': '已收到', '新要求': '已收到', '進行中': '辦理中', '待收件': '辦理中', '待客戶提供': '需要你提供資料', '待客戶配合': '需要你提供資料', '已完成': '已完成', '已取消': '已取消' }[status] || status)
@@ -59,7 +59,7 @@ export async function customerRoutes(req, res, url, user, h) {
       .map(rule => ({ ...rule, match: JSON.parse(rule.match_json), params: JSON.parse(rule.params_json), remindDays: rule.remind_days }))
     const owners = [
       ...plates.map(item => ({ ownerType: 'plate', ownerId: item.id, label: plateLabel(item), facts: plateFacts(item) })),
-      ...companies.filter(item => companyStatus(item) !== '已註銷').map(item => ({ ownerType: 'company', ownerId: item.id, label: item.name, facts: { jurisdiction: item.jurisdiction, incorporatedOn: item.incorporated_on, status: companyStatus(item), companyStatus: companyStatus(item) } })),
+      ...companies.filter(item => companyStatus(item) !== '已註銷').map(item => ({ ownerType: 'company', ownerId: item.id, label: item.name || item.name_en, facts: { jurisdiction: item.jurisdiction, companyType: item.company_type || '有限公司', incorporatedOn: item.incorporated_on, status: companyStatus(item), companyStatus: companyStatus(item) } })),
       ...vehicles.map(item => { const plate = plates.find(entry => entry.vehicle_id === item.id); return { ownerType: 'vehicle', ownerId: item.id, label: item.plate, facts: vehicleFacts(item), scopeOwner: plate ? { type: 'plate', id: plate.id } : null } }),
       ...driverOwners(customer.tenant_id, customer.id)
     ]

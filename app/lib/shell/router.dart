@@ -13,6 +13,7 @@ import '../core/api.dart';
 import '../pages/billing/billing_page.dart';
 import '../pages/close_account/close_account_page.dart';
 import '../pages/companies/companies_page.dart';
+import '../pages/company_detail/company_detail_page.dart';
 import '../pages/company_new/company_new_page.dart';
 import '../pages/deadlines/deadlines_page.dart';
 import '../pages/index/index_page.dart';
@@ -73,6 +74,7 @@ final Map<String, Widget Function(Map<String, String> q)> _pageBuilders = {
   '/reports': (q) => ReportsPage(query: q),
   '/messages': (q) => MessagesPage(query: q),
   '/profile': (q) => ProfilePage(query: q),
+  '/company-detail': (q) => CompanyDetailPage(query: q),
   '/company-new': (q) => CompanyNewPage(query: q),
   '/signup': (q) => SignupPage(query: q),
   '/terms': (q) => TermsPage(query: q),

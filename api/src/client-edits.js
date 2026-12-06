@@ -6,6 +6,7 @@ import { maskHkId } from './drivers.js'
 import { mainlandName, toSimplified, traditionalChars } from './hans.js'
 import { plateFacts, vehicleFacts } from './plate-facts.js'
 import { ruleMatches } from './rules.js'
+import { scopeMap } from './entrustment.js'
 
 // 客戶自行修改，後台核對（管理者 2026-10-17）：客戶改的資料立即生效，每個欄位留下改前改後，
 // 標為「待核對」；管理者在今日工作逐項「核對無誤」或「改回」，改回時通知客戶。
@@ -25,7 +26,7 @@ const cardDates = new Set(['validFrom', 'validTo'])
 // 每類資料可改的欄位：介面名 → [資料欄, 標籤, 是否日期]
 const specs = {
   plate: { table: 'plate_assets', fields: { mainlandPlate: ['mainland_plate', '內地車牌號'], localPlate: ['local_plate', '香港／澳門車牌號'], installationStatus: ['installation_status', '上牌狀態'], vehicleId: ['vehicle_id', '綁定車輛'], cardExpiresOn: ['card_expires_on', '批文卡有效期至', true], notes: ['notes', '備註'], cardNumber: ['card_number', '批文卡編號'] } },
-  company: { table: 'companies', fields: { name: ['name', '公司名稱'], nameEn: ['name_en', '英文名稱'], registrationNo: ['registration_no', '登記號碼'], companyNumber: ['company_number', '公司編號'], incorporatedOn: ['incorporated_on', '成立日期', true], taxpayerType: ['taxpayer_type', '納稅人類型'] } },
+  company: { table: 'companies', fields: { name: ['name', '公司名稱'], nameEn: ['name_en', '英文名稱'], companyType: ['company_type', '公司性質'], registrationNo: ['registration_no', '登記號碼'], companyNumber: ['company_number', '公司編號'], incorporatedOn: ['incorporated_on', '成立日期', true], taxpayerType: ['taxpayer_type', '納稅人類型'] } },
   vehicle: { table: 'vehicles', fields: { plate: ['plate', '車牌'], brand: ['brand', '品牌'], model: ['model', '型號'], vin: ['vin', '車架號碼'], manufacturedYear: ['manufactured_year', '製造年份'], firstRegisteredOn: ['first_registered_on', '首次登記日期', true] } },
   driver: { table: 'drivers', fields: { name: ['name', '姓名'], phone: ['phone', '電話'], hkIdNo: ['hk_id_no', '香港身份證號碼'], homeReturnPermitNo: ['home_return_permit_no', '回鄉證號碼'] } },
   // 委託人資料（我的資料，2026-10-18）：名稱會用在合約和帳單，所以改了也要管理者核對
@@ -206,10 +207,11 @@ export async function changeReviewRoutes(req, res, url, user, { json, fail, pars
 // 客戶端：修改公司、車輛、司機和到期日；列出待核對的欄位
 export async function clientEditRoutes(req, res, url, user, { json, fail, parseBody }) {
   const path = url.pathname, method = req.method
-  const companyMatch = path === '/api/my/companies/hk-lookup' ? null : path.match(/^\/api\/my\/companies\/([^/]+)$/)
+  const companyCompletionMatch = path.match(/^\/api\/my\/companies\/([^/]+)\/completions$/)
+  const companyMatch = path === '/api/my/companies/hk-lookup' || companyCompletionMatch ? null : path.match(/^\/api\/my\/companies\/([^/]+)$/)
   const vehicleMatch = path.match(/^\/api\/my\/vehicles\/([^/]+)$/)
   const driverMatch = path.match(/^\/api\/my\/drivers\/([^/]+)$/)
-  const known = path === '/api/my/pending' || path === '/api/my/drivers' || path === '/api/my/dates' || path === '/api/my/profile' || path === '/api/my/profile/name' || path === '/api/my/customer' || path === '/api/my/companies/hk-lookup' || companyMatch || vehicleMatch || driverMatch
+  const known = path === '/api/my/pending' || path === '/api/my/drivers' || path === '/api/my/dates' || path === '/api/my/profile' || path === '/api/my/profile/name' || path === '/api/my/customer' || path === '/api/my/companies/hk-lookup' || companyCompletionMatch || companyMatch || vehicleMatch || driverMatch
   if (!known) return false
   if (user.role !== 'customer') return fail(res, 403, '此功能只供客戶使用'), true
   const tenant = user.tenant_id, customerId = user.customer_id
@@ -289,13 +291,38 @@ export async function clientEditRoutes(req, res, url, user, { json, fail, parseB
     const result = await lookupHkCompany({ body })
     return (result.error ? fail(res, result.status, result.error) : json(res, 200, result.data)), true
   }
+  if (companyCompletionMatch) {
+    if (!['POST', 'DELETE'].includes(method)) return fail(res, 405, '不支援此操作'), true
+    const company = db.prepare('SELECT * FROM companies WHERE id=? AND tenant_id=? AND customer_id=?').get(companyCompletionMatch[1], tenant, customerId)
+    if (!company) return fail(res, 404, '公司不存在'), true
+    const { body, error } = await readBody(['code', 'period'])
+    if (error) return fail(res, 400, error), true
+    if (!body.code || !/^\d{4}(-\d{2})?$/.test(body.period || '')) return fail(res, 400, '事項或期數無效'), true
+    const rule = db.prepare("SELECT * FROM rules WHERE tenant_id=? AND code=? AND scope='company' AND active=1 AND customer_visible=1").get(tenant, body.code)
+    if (!rule || !['anniversary', 'yearly', 'periodic'].includes(rule.method)) return fail(res, 400, '此事項不支援標記已辦好'), true
+    const scope = scopeMap(tenant).handling('company', company.id, rule.code, customerId)
+    if (!scope || scope.handler !== 'client') return fail(res, 403, '只有客戶自理事項可自行標記已辦好'), true
+    if (method === 'POST') {
+      db.prepare('INSERT INTO rule_completions(tenant_id,code,owner_id,period,completed_by,completed_at) VALUES (?,?,?,?,?,?) ON CONFLICT(code,owner_id,period) DO UPDATE SET completed_by=excluded.completed_by,completed_at=excluded.completed_at').run(tenant, rule.code, company.id, body.period, user.id, now())
+    } else {
+      db.prepare('DELETE FROM rule_completions WHERE tenant_id=? AND code=? AND owner_id=? AND period=?').run(tenant, rule.code, company.id, body.period)
+    }
+    return json(res, 200, { ok: true, code: rule.code, period: body.period }), true
+  }
   if (companyMatch) {
     if (method !== 'PATCH') return fail(res, 405, '不支援此操作'), true
     const company = db.prepare('SELECT * FROM companies WHERE id=? AND tenant_id=? AND customer_id=?').get(companyMatch[1], tenant, customerId)
     if (!company) return fail(res, 404, '公司不存在'), true
-    const { body, error } = await readBody(['name', 'nameEn', 'registrationNo', 'companyNumber', 'incorporatedOn', 'taxpayerType'])
+    const { body, error } = await readBody(['name', 'nameEn', 'companyType', 'registrationNo', 'companyNumber', 'incorporatedOn', 'taxpayerType'])
     if (error) return fail(res, 400, error), true
     const hk = company.jurisdiction === '香港', mainland = company.jurisdiction === '內地', next = {}
+    let nextCompanyType = hk ? (company.company_type || '有限公司') : '有限公司'
+    if (body.companyType !== undefined) {
+      if (!hk) return fail(res, 400, '只有香港公司可設定有限公司或無限公司'), true
+      if (!['有限公司', '無限公司'].includes(body.companyType)) return fail(res, 400, '香港公司性質只可為有限公司或無限公司'), true
+      nextCompanyType = body.companyType
+      next.companyType = body.companyType
+    }
     if (body.name !== undefined) {
       const name = mainland ? clean(mainlandName(body.name), 160) : clean(body.name, 160)
       if (!name && !hk) return fail(res, 400, '公司名稱不可為空'), true
@@ -306,12 +333,17 @@ export async function clientEditRoutes(req, res, url, user, { json, fail, parseB
     if (body.nameEn !== undefined) {
       if (!hk) return fail(res, 400, '只有香港公司有英文名稱'), true
       const nameEn = body.nameEn.trim().replace(/\s+/g, ' ')
-      if (!nameEn) return fail(res, 400, '香港公司必須填寫英文名稱'), true
-      if (nameEn.length > 160 || !/^[A-Za-z0-9 ., &()'\-/]+$/.test(nameEn)) return fail(res, 400, '英文名稱只可用英文字母、數字和常見符號'), true
+      if (!nameEn && nextCompanyType === '有限公司') return fail(res, 400, '香港公司必須填寫英文名稱'), true
+      if (nameEn && (nameEn.length > 160 || !/^[A-Za-z0-9 ., &()'\-/]+$/.test(nameEn))) return fail(res, 400, '英文名稱只可用英文字母、數字和常見符號'), true
       next.nameEn = nameEn
     }
-    if (hk && body.name !== undefined && !next.name && !(next.nameEn || (company.name_en || '').trim())) {
+    const effectiveName = next.name !== undefined ? next.name : (company.name || '').trim()
+    const effectiveNameEn = next.nameEn !== undefined ? next.nameEn : (company.name_en || '').trim()
+    if (hk && nextCompanyType === '有限公司' && !effectiveNameEn && (body.name !== undefined || body.companyType !== undefined)) {
       return fail(res, 400, '香港公司必須填寫英文名稱'), true
+    }
+    if (hk && nextCompanyType === '無限公司' && !effectiveName && !effectiveNameEn) {
+      return fail(res, 400, '香港無限公司至少須填寫中文或英文名稱'), true
     }
     if (body.registrationNo !== undefined) next.registrationNo = clean(body.registrationNo, 100)
     if (body.companyNumber !== undefined) { if (!hk) return fail(res, 400, '只有香港公司有公司編號'), true; next.companyNumber = clean(body.companyNumber, 100) }
@@ -390,5 +422,5 @@ function ownerFacts(type, row) {
   if (type === 'company') return { jurisdiction: row.jurisdiction, status: row.status || '存續', companyStatus: row.status || '存續', incorporatedOn: row.incorporated_on }
   return {}
 }
-const companyView = row => ({ id: row.id, name: row.name, nameEn: row.name_en || '', jurisdiction: row.jurisdiction, registrationNo: row.registration_no || '', companyNumber: row.company_number || '', incorporatedOn: row.incorporated_on || '', taxpayerType: row.taxpayer_type || '', status: row.status || '存續' })
+const companyView = row => ({ id: row.id, name: row.name, nameEn: row.name_en || '', jurisdiction: row.jurisdiction, companyType: row.jurisdiction === '香港' ? (row.company_type || '有限公司') : '', registrationNo: row.registration_no || '', companyNumber: row.company_number || '', incorporatedOn: row.incorporated_on || '', taxpayerType: row.taxpayer_type || '', status: row.status || '存續' })
 const driverView = row => ({ id: row.id, name: row.name, phone: row.phone || '', hkIdNo: row.hk_id_no || '', homeReturnPermitNo: row.home_return_permit_no || '' })

@@ -21,7 +21,7 @@
       <view v-if="summary.id" class="card next-card" :class="{ 'warn-card': nextStep?.level==='overdue' }">
         <text class="next-kicker">下一件要做的事</text>
         <template v-if="nextStep"><text class="line-title">{{ nextStep.title }}</text><text class="line-sub">{{ nextStep.sub }}</text><button class="primary next-button" :disabled="nextBusy" @click="runNext">{{ nextStep.label }}</button></template>
-        <template v-else><text class="line-title">{{ forMode('目前不用你做甚麼','目前沒有快到期的事項') }}</text><text class="line-sub">{{ forMode('我們負責的事項會按時跟進；有需要時會出現在這裏。','到期前會在這裏提醒你。') }}</text></template>
+        <template v-else><text class="line-title">{{ forMode('目前不用你做甚麼','目前沒有快到期的事項') }}</text><text class="line-sub">{{ forMode('已委託代辦的事項會由顧問按時跟進；有需要時會出現在這裏。','到期前會在這裏提醒你。') }}</text></template>
       </view>
       <button v-if="summary.id" class="btn-line change-button" @click="askChanges">有變動？</button>
 
@@ -253,7 +253,7 @@
         <view v-if="!summary.requests?.length" class="card"><text class="line-sub">這個牌照還沒有辦理記錄。</text></view>
         <view v-if="summary.requests?.length"><view class="card list"><view v-for="r in summary.requests" :key="r.id" class="line" @click="openRequest(r.id)"><view class="grow"><view class="row"><text class="line-title grow">{{ r.title }}</text><text class="pill" :class="requestTone(r.status)">{{ r.status }}</text></view><text class="line-sub">{{ clientStage(r.stage) }}</text></view><text class="chev">›</text></view></view></view>
       </view>
-      <view v-if="!cardSelfManaged" class="list-card row fold-head" @click="openScope(p.id)"><text class="fold-title">委託內容</text><text class="fold-sum grow">哪些事由我們負責</text><text class="chev">›</text></view>
+      <view v-if="!cardSelfManaged" class="list-card row fold-head" @click="openScope(p.id)"><text class="fold-title">委託內容</text><text class="fold-sum grow">哪些事已委託代辦</text><text class="chev">›</text></view>
       </view>
     </view>
     <text v-if="!creating && summary.id && !plates[0]?.stopped_on" class="link stop-link" @click="openSelf('stop_renewal')">不再續期這個牌照 ›</text>
@@ -431,7 +431,7 @@ function mainlandParts(value){const clean=String(value||'').toUpperCase().replac
 function formatHongKong(value){const clean=String(value||'').toUpperCase().replace(/\s+/g,'');return clean.replace(/^([A-Z]{1,2})([0-9]{1,4})$/,'$1 $2')}
 function formatMacau(value){const clean=String(value||'').toUpperCase().replace(/[\s-]/g,'');return clean.replace(/^([A-Z]{2})([0-9]{2})([0-9]{2})$/,'$1-$2-$3')}
 function openSource(sourceId){const source=sources.value.find(s=>s.id===sourceId);if(source)uni.setClipboardData({data:source.url,success:()=>uni.showToast({title:'官方連結已複製',icon:'none'})})}
-async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});if(creating.value||!plateId)return;try{const [p,v,catalog,mine]=await Promise.all([api('/plate-assets/'+plateId),api('/vehicles'),api('/catalog'),api('/my/plates/'+plateId)]);summary.value=mine;loadPending();loadSelf();api('/my/drivers').then(list=>{drivers.value=list}).catch(()=>{drivers.value=[]});api('/my/rentals').then(list=>{arrangements.value=list.filter(item=>item.plateId===plateId)}).catch(()=>{arrangements.value=[]});api('/my/plates/'+plateId+'/rental-options').then(r=>{rentalOptions.value=r}).catch(()=>{rentalOptions.value=null});plates.value=[p];plateDetail.value={...plateDetail.value,[p.id]:p};vehicles.value=v;sources.value=catalog.sources;fillPlateForm(p);detail.value=Object.fromEntries(await Promise.all(v.map(async item=>[item.id,await api('/vehicles/'+item.id)])));loadDocs(v.filter(item=>item.id===p.vehicle_id))}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
+async function load(){if(!getUser())return uni.navigateTo({url:'/pages/login/login'});if(creating.value||!plateId)return;try{const [p,v,catalog,mine]=await Promise.all([api('/plate-assets/'+plateId),api('/vehicles'),api('/catalog'),api('/my/plates/'+plateId)]);summary.value=mine;loadPending();loadSelf();api('/my/drivers').then(list=>{drivers.value=list}).catch(()=>{drivers.value=[]});api('/my/rentals').then(list=>{arrangements.value=list.filter(item=>item.plateId===plateId)}).catch(()=>{arrangements.value=[]});api('/my/plates/'+plateId+'/rental-options').then(r=>{rentalOptions.value=r}).catch(()=>{rentalOptions.value=null});plates.value=[p];plateDetail.value={...plateDetail.value,[p.id]:p};vehicles.value=v;sources.value=catalog.sources;fillPlateForm(p);const bound=v.filter(item=>item.id===p.vehicle_id);loadDocs(bound);detail.value=Object.fromEntries(await Promise.all(bound.map(async item=>[item.id,await api('/vehicles/'+item.id)])))}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}
 onLoad(options=>{plateId=options.id||'';creating.value=options.new==='1';if(!creating.value)load()})
 onShow(load)
 import DueDate from '../../components/DueDate.vue'

@@ -2,6 +2,7 @@
 // 批文卡疊（預設）和列表兩種看法，偏好記在本機（plateView）；點卡打開單張預覽（可翻面），返回鍵先關預覽。
 // 每次顯示（onShow）都重新載入；首頁按狀態數字過來時帶篩選（VehiclesFilter）。計算在 vehicles_logic.dart。
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
@@ -46,6 +47,7 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
   @override
   void initState() {
     super.initState();
+    _restoreCache();
     search.addListener(() {
       if (search.text != keyword) _set(() => keyword = search.text);
     });
@@ -54,6 +56,30 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
       final saved = prefs.getString('plateView');
       if (truthy(saved) && mounted) setState(() => mode = saved!);
     }, onError: (_) {});
+  }
+
+  void _restoreCache() {
+    final user = getUser();
+    if (user == null || user['id'] == null) return;
+    try {
+      final raw = Session.readString('platesCache');
+      final saved = raw == null ? null : jsonDecode(raw);
+      if (saved is Map && saved['userId'] == user['id'] && saved['plates'] is List) {
+        final p = listOf(saved['plates']).toList();
+        plates = p;
+        summaries = listOf(saved['summaries']).toList();
+        details = {for (final item in p) if (at(item, 'cardData') is Map) jsString(at(item, 'id')): Map<String, dynamic>.from(item as Map)};
+        loaded = true;
+      }
+    } catch (_) {}
+  }
+
+  void _saveCache(List<dynamic> p, List<dynamic> s) {
+    final user = getUser();
+    if (user == null || user['id'] == null) return;
+    try {
+      Session.writeString('platesCache', jsonEncode({'userId': user['id'], 'plates': p, 'summaries': s}));
+    } catch (_) {}
   }
 
   @override
@@ -144,11 +170,13 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
           missing.add(item);
         }
       }
+      final nextSummaries = listOf(at(r[1], 'plates')).toList();
       _set(() {
         plates = p;
-        summaries = listOf(at(r[1], 'plates')).toList();
+        summaries = nextSummaries;
         details = nextDetails;
       });
+      _saveCache(p, nextSummaries);
       if (missing.isNotEmpty) {
         final list = await Future.wait(missing.map((item) => api('/plate-assets/${jsString(at(item, 'id'))}')), eagerError: true);
         _set(() => details = {...details, for (final item in list) jsString(at(item, 'id')): Map<String, dynamic>.from(item as Map)});
@@ -266,24 +294,26 @@ class VehiclesPageState extends State<VehiclesPage> with PageShow, BackClose, Ti
                 ..setEntry(3, 2, 0.0009)
                 ..rotateX(tiltRad)
                 ..multiply(Matrix4.diagonal3Values(scale, scale, 1.0));
-              return Transform(
-                alignment: Alignment.topCenter,
-                transform: matrix,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(radius),
-                    boxShadow: [
-                      BoxShadow(color: VehiclesStyle.deckTopShadow, offset: Offset(0, -10 * unit), blurRadius: 22 * unit),
-                    ],
-                  ),
-                  child: ApprovalCard(
-                    key: ValueKey('deck-${at(p, 'id')}'),
-                    data: cardData(at(p, 'id')),
-                    flipOnTap: false,
-                    tapLabel: '單獨查看此批文卡',
-                    showControls: false,
-                    face: face,
-                    onCardTap: () => selectPlate(p),
+              return RepaintBoundary(
+                child: Transform(
+                  alignment: Alignment.topCenter,
+                  transform: matrix,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(radius),
+                      boxShadow: [
+                        BoxShadow(color: VehiclesStyle.deckTopShadow, offset: Offset(0, -10 * unit), blurRadius: 22 * unit),
+                      ],
+                    ),
+                    child: ApprovalCard(
+                      key: ValueKey('deck-${at(p, 'id')}'),
+                      data: cardData(at(p, 'id')),
+                      flipOnTap: false,
+                      tapLabel: '單獨查看此批文卡',
+                      showControls: false,
+                      face: face,
+                      onCardTap: () => selectPlate(p),
+                    ),
                   ),
                 ),
               );

@@ -133,39 +133,40 @@ void main() {
       expect(PlateChip.kindOf('  '), PlateKind.unknown);
       expect(PlateChip.kindOf('', '香港'), PlateKind.hk);
     });
-    testWidgets('內地 md：黑底白字 14、800', (t) async {
+    testWidgets('內地 md：GA 36 比例 94×30、白字 7 字槽與分隔點', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: '粵ZA123港', region: '內地')));
-      final style = t.widget<Text>(find.text('粵ZA123港')).style!;
-      expect(style.fontSize, Fs.body);
-      expect(style.fontWeight, w800);
-      expect(style.color, PlateC.chipWhite);
-      expect(style.letterSpacing, closeTo(14 * .06, 1e-9));
-      expect(find.bySemanticsLabel('內地車牌 粵ZA123港'), findsOneWidget);
+      expect(sizeOf(t, CustomPaint), const Size(94, 30));
+      final style = t.widget<Text>(find.text('Z')).style!;
+      expect(style.fontSize, 18.0);
+      expect(style.fontWeight, w700);
+      expect(style.color, const Color(0xFFF5F5F5));
+      expect(find.bySemanticsLabel('內地車牌 粵Z·A123港'), findsOneWidget);
     });
-    testWidgets('sm：字 12，內距 1/6', (t) async {
+    testWidgets('sm：內地 76×24', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: '粵ZA123港', region: '內地', size: PlateChipSize.sm)));
-      expect(t.widget<Text>(find.text('粵ZA123港')).style!.fontSize, Fs.cap);
-      expect(t.widget<Padding>(find.byType(Padding).first).padding, const EdgeInsets.symmetric(horizontal: 6, vertical: 1));
+      expect(sizeOf(t, CustomPaint), const Size(76, 24));
+      expect(t.widget<Text>(find.text('Z')).style!.fontSize, 14.5);
     });
-    testWidgets('lg：字 16，內距 4/10', (t) async {
+    testWidgets('lg：香港字 15、高 31', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: 'HK1234', region: '香港', size: PlateChipSize.lg)));
-      expect(t.widget<Text>(find.text('HK1234')).style!.fontSize, Fs.h);
-      expect(t.widget<Padding>(find.byType(Padding).first).padding, const EdgeInsets.symmetric(horizontal: 10, vertical: 4));
+      expect(t.widget<Text>(find.text('HK 1234')).style!.fontSize, 15.0);
+      expect(sizeOf(t, CustomPaint).height, 31.0);
     });
-    testWidgets('香港黃底黑字', (t) async {
+    testWidgets('香港黃底黑字，自動補空格', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: 'HK1234', region: '香港')));
-      expect(t.widget<Text>(find.text('HK1234')).style!.color, PlateC.chipInk);
+      expect(t.widget<Text>(find.text('HK 1234')).style!.color, const Color(0xFF111111));
+      expect(find.bySemanticsLabel('香港車牌 HK 1234'), findsOneWidget);
     });
     testWidgets('澳門黑底白字，統一格式化成 XX-XX-XX', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: 'MA1234', region: '澳門')));
       final style = t.widget<Text>(find.text('MA-12-34')).style!;
-      expect(style.color, PlateC.chipWhite);
+      expect(style.color, const Color(0xFFF5F5F5));
       expect(style.fontWeight, w800);
       expect(find.bySemanticsLabel('澳門車牌 MA-12-34'), findsOneWidget);
     });
     testWidgets('澳門自動判斷並格式化空白分隔號碼', (t) async {
       await t.pumpWidget(host(const PlateChip(plate: 'M 12 34')));
-      expect(t.widget<Text>(find.text('M-12-34')).style!.color, PlateC.chipWhite);
+      expect(t.widget<Text>(find.text('M-12-34')).style!.color, const Color(0xFFF5F5F5));
       expect(find.bySemanticsLabel('澳門車牌 M-12-34'), findsOneWidget);
     });
     testWidgets('沒有 region 的待補充用中性框', (t) async {

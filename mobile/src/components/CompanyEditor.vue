@@ -1,9 +1,15 @@
 <template>
   <view class="inline-editor">
-    <text class="field-label">公司名稱</text><input class="field" v-model="form.name" :placeholder="company.jurisdiction==='內地' ? '按營業執照填寫（簡體字）' : company.jurisdiction==='香港' ? '按商業登記證填寫（無中文名可留空）' : '按商業登記證填寫'"/>
-    <template v-if="company.jurisdiction==='香港'"><text class="field-label">英文名稱</text><input class="field" v-model="form.nameEn" placeholder="按公司註冊證書填寫"/></template>
-    <text class="field-label">{{ regLabel }}</text><input class="field num" v-model="form.registrationNo" :placeholder="'按證件填寫'+regLabel"/>
     <template v-if="company.jurisdiction==='香港'">
+      <text class="field-label">公司性質</text>
+      <view class="chips type-chips">
+        <text v-for="t in hkTypes" :key="t" class="chip" :class="{ active: form.companyType === t }" @click="form.companyType = t">{{ t }}</text>
+      </view>
+    </template>
+    <text class="field-label">公司名稱</text><input class="field" v-model="form.name" :placeholder="company.jurisdiction==='內地' ? '按營業執照填寫（簡體字）' : company.jurisdiction==='香港' ? '按商業登記證填寫（無中文名可留空）' : '按商業登記證填寫'"/>
+    <template v-if="company.jurisdiction==='香港'"><text class="field-label">英文名稱{{ form.companyType==='無限公司' ? '（選填）' : '' }}</text><input class="field" v-model="form.nameEn" :placeholder="form.companyType==='無限公司' ? '如有英文名稱可填寫' : '按公司註冊證書填寫'"/></template>
+    <text class="field-label">{{ regLabel }}</text><input class="field num" v-model="form.registrationNo" :placeholder="'按證件填寫'+regLabel"/>
+    <template v-if="company.jurisdiction==='香港' && form.companyType!=='無限公司'">
       <view class="lookup-box">
         <button class="btn-sm" :disabled="lookingUp" @click="lookup">{{ lookingUp ? '查詢中…' : '向公司註冊處查詢並套用' }}</button>
         <text class="subtle lookup-hint">填了 8 位商業登記號碼會按號碼查，未填時按中文或英文名稱查。</text>
@@ -37,14 +43,15 @@ import { api,forMode } from '../lib/api'
 const props=defineProps({company:{type:Object,required:true}})
 const emit=defineEmits(['close','saved'])
 const taxpayerTypes=['小規模納稅人','一般納稅人']
+const hkTypes=['有限公司','無限公司']
 const c=props.company
-const form=ref({name:c.name||'',nameEn:c.nameEn||'',registrationNo:c.registrationNo||'',companyNumber:c.companyNumber||'',incorporatedOn:c.incorporatedOn||'',taxpayerType:c.taxpayerType||''})
+const form=ref({name:c.name||'',nameEn:c.nameEn||'',companyType:c.companyType||'有限公司',registrationNo:c.registrationNo||'',companyNumber:c.companyNumber||'',incorporatedOn:c.incorporatedOn||'',taxpayerType:c.taxpayerType||''})
 const saving=ref(false)
 const lookingUp=ref(false)
 const lookupError=ref('')
 const lookupMatches=ref([])
 const regLabel=computed(()=>c.jurisdiction==='內地'?'統一社會信用代碼':c.jurisdiction==='澳門'?'商業登記編號':'商業登記號碼')
-function payload(){const f=form.value,body={name:f.name,registrationNo:f.registrationNo,incorporatedOn:f.incorporatedOn};if(c.jurisdiction==='香港')Object.assign(body,{nameEn:f.nameEn,companyNumber:f.companyNumber});if(c.jurisdiction==='內地'&&f.taxpayerType)body.taxpayerType=f.taxpayerType;return body}
+function payload(){const f=form.value,body={name:f.name,registrationNo:f.registrationNo,incorporatedOn:f.incorporatedOn};if(c.jurisdiction==='香港')Object.assign(body,{companyType:f.companyType,nameEn:f.nameEn,companyNumber:f.companyType==='無限公司'?'':f.companyNumber});if(c.jurisdiction==='內地'&&f.taxpayerType)body.taxpayerType=f.taxpayerType;return body}
 async function lookup(){
   if(lookingUp.value)return
   lookupError.value='';lookupMatches.value=[]
@@ -76,6 +83,7 @@ async function save(){if(saving.value)return;saving.value=true;try{await api('/m
 </script>
 <style scoped>
 .editor-note{margin-top:12px}
+.type-chips{margin-bottom:4px}
 .lookup-box{margin-top:12px;padding:12px;border:1px solid var(--rule);border-radius:var(--r-card);background:var(--card);display:flex;flex-direction:column;gap:8px}
 .lookup-hint{margin:0}
 .lookup-error{color:var(--overdue);font-size:var(--fs-meta);line-height:1.5}

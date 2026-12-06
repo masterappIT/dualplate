@@ -71,6 +71,8 @@ abstract final class Session {
       await _prefs?.remove('user');
       await _prefs?.remove('serviceMode');
       await _prefs?.remove('homeCache');
+      await _prefs?.remove('platesCache');
+      await _prefs?.remove('companiesCache');
     });
     resetTermsCheck();
   }

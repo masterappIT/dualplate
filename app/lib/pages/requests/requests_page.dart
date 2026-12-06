@@ -158,7 +158,7 @@ class RequestsPageState extends State<RequestsPage> with PageShow {
   List<Blk> _formBlocks() {
     final (formTitle, sub) = switch (f.entrust) {
       'scope' => ('申請調整委託', f.entrustItem.isNotEmpty ? f.entrustItem : '全部委託內容'),
-      'long' => ('長期委託', '由我們負責你指定的事項，按年收固定代辦費；範圍和價錢由我們和你一起定。'),
+      'long' => ('長期委託', '由顧問跟進你指定的事項，按年收固定代辦費；範圍和價錢由顧問和你一起定。'),
       _ => ('要辦甚麼？', '不確定就選「其他代辦要求」，寫下情況即可。'),
     };
     return [

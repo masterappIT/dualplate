@@ -133,7 +133,7 @@ class ScopePageState extends State<ScopePage> with PageShow {
         if (stopped)
           Padding(padding: const EdgeInsets.only(top: 8), child: Text('已標記不再續期，我們不再為這個牌照辦理續期。', style: ts(Fs.body, color: C.ink2)))
         else ...[
-          if (us.isNotEmpty) group([Text('我們負責', style: ts(Fs.body, weight: w800, color: C.jade)), for (final x in us) item(x)]),
+          if (us.isNotEmpty) group([Text('已委託代辦', style: ts(Fs.body, weight: w800, color: C.jade)), for (final x in us) item(x)]),
           if (you.isNotEmpty)
             group([
               const Align(alignment: Alignment.centerLeft, child: Who('你自行辦理')),

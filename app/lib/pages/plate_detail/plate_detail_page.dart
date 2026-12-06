@@ -144,9 +144,10 @@ class PlateDetailPageState extends State<PlateDetailPage> {
         sources = listOf(at(r[2], 'sources'));
         fillPlateForm(p);
       });
-      final entries = await Future.wait(v.map((item) async => MapEntry('${at(item, 'id')}', await api('/vehicles/${at(item, 'id')}'))), eagerError: true);
+      final bound = v.where((item) => at(item, 'id') == p['vehicle_id']).toList();
+      loadDocs(bound);
+      final entries = await Future.wait(bound.map((item) async => MapEntry('${at(item, 'id')}', await api('/vehicles/${at(item, 'id')}'))), eagerError: true);
       _set(() => detail = Map.fromEntries(entries));
-      loadDocs(v.where((item) => at(item, 'id') == p['vehicle_id']).toList());
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -850,7 +851,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
             DBtn(step.label, enabled: !nextBusy, onTap: () => runNext(step)),
           ] else ...[
             LineTitle(forMode('目前不用你做甚麼', '目前沒有快到期的事項')),
-            LineSub(forMode('我們負責的事項會按時跟進；有需要時會出現在這裏。', '到期前會在這裏提醒你。')),
+            LineSub(forMode('已委託代辦的事項會由顧問按時跟進；有需要時會出現在這裏。', '到期前會在這裏提醒你。')),
           ],
         ]),
       ),
@@ -891,7 +892,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
     final requests = listOf(summary['requests']);
     out.add(head('requests', '辦理記錄', requests.isNotEmpty ? '${requests.length} 項' : '沒有'));
     out.addAll(body('requests', requestBlocks));
-    if (!cardSelfManaged) out.add(Blk(FoldHead(title: '委託內容', summary: '哪些事由我們負責', onTap: () => go('/scope?id=${p['id']}')), bottom: 12));
+    if (!cardSelfManaged) out.add(Blk(FoldHead(title: '委託內容', summary: '哪些事已委託代辦', onTap: () => go('/scope?id=${p['id']}')), bottom: 12));
     return out;
   }
 

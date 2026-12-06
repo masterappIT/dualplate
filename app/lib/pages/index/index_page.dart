@@ -157,7 +157,7 @@ class IndexPageState extends State<IndexPage> with PageShow {
             else if (selfManaged)
               Blk(const DetailListCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [ListTitle('目前沒有快到期的事項'), ListSub('到期前會在這裏提醒你；辦好後按「已辦好」。')])), bottom: 12)
             else
-              Blk(const DetailListCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [ListTitle('目前不用你做甚麼'), ListSub('我們負責的事項會按時跟進；需要你提供資料或確認時，會出現在這裏。')])), bottom: 12),
+              Blk(const DetailListCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [ListTitle('目前不用你做甚麼'), ListSub('已委託代辦的事項會由顧問按時跟進；需要你提供資料或確認時，會出現在這裏。')])), bottom: 12),
             // .link.all-deadlines：置中、上下內距 8
             Blk(GestureDetector(
               behavior: HitTestBehavior.opaque,

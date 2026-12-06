@@ -26,21 +26,21 @@ void main() {
   });
 
   group('對象的項數', () {
-    test('兩邊都有', () => expect(ownerCounts(plateA), '我們負責 2 項 · 你自行辦理 1 項'));
-    test('只有自行辦理：數目為 0 的那半句不寫', () => expect(ownerCounts(company), '你自行辦理 2 項'));
+    test('兩邊都有', () => expect(ownerCounts(plateA), '已委託代辦 2 項 · 自行辦理 1 項'));
+    test('只有自行辦理：數目為 0 的那半句不寫', () => expect(ownerCounts(company), '自行辦理 2 項'));
     test('都沒有：暫時沒有委託事項', () => expect(ownerCounts(plateB), '暫時沒有委託事項'));
   });
 
   group('頂部摘要', () {
     test('整頁：按牌照和公司數', () {
-      expect(scopeSummary(shownSections(sections, ''), ''), '2 個牌照 · 1 間公司。按進去看哪些事由我們負責、哪些由你自行辦理。');
+      expect(scopeSummary(shownSections(sections, ''), ''), '2 個牌照 · 1 間公司。按進去看哪些事已委託代辦、哪些由你自行辦理。');
     });
     test('整頁只有公司', () {
       final only = [{'owners': [company]}];
-      expect(scopeSummary(shownSections(only, ''), ''), '1 間公司。按進去看哪些事由我們負責、哪些由你自行辦理。');
+      expect(scopeSummary(shownSections(only, ''), ''), '1 間公司。按進去看哪些事已委託代辦、哪些由你自行辦理。');
     });
     test('整頁沒有對象：不寫', () => expect(scopeSummary([], ''), ''));
-    test('單一對象：寫它的項數', () => expect(scopeSummary(shownSections(sections, 'p1'), 'p1'), '我們負責 2 項 · 你自行辦理 1 項'));
+    test('單一對象：寫它的項數', () => expect(scopeSummary(shownSections(sections, 'p1'), 'p1'), '已委託代辦 2 項 · 自行辦理 1 項'));
     test('單一對象已標記不再續期：不寫', () => expect(scopeSummary(shownSections(sections, 'p2'), 'p2'), ''));
     test('單一對象找不到：不寫', () => expect(scopeSummary(shownSections(sections, 'x'), 'x'), ''));
   });

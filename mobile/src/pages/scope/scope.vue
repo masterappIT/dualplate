@@ -24,7 +24,7 @@
         <text v-if="owner.stopped" class="line-sub stopped">已標記不再續期，我們不再為這個牌照辦理續期。</text>
         <template v-else>
           <view v-if="owner.us.length" class="group">
-            <text class="group-title">我們負責</text>
+            <text class="group-title">已委託代辦</text>
             <view v-for="item in owner.us" :key="item.code" class="item"><text class="item-name grow">{{ item.name }}</text></view>
           </view>
           <view v-if="owner.you.length" class="group">
@@ -60,13 +60,13 @@ async function load() {
   } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) } finally { loaded.value = true }
 }
 // 數目為 0 的那半句不寫
-const ownerCounts = owner => [owner.us.length ? `我們負責 ${owner.us.length} 項` : '', owner.you.length ? `你自行辦理 ${owner.you.length} 項` : ''].filter(Boolean).join(' · ') || '暫時沒有委託事項'
+const ownerCounts = owner => [owner.us.length ? `已委託代辦 ${owner.us.length} 項` : '', owner.you.length ? `自行辦理 ${owner.you.length} 項` : ''].filter(Boolean).join(' · ') || '暫時沒有委託事項'
 // 頂部摘要：整頁按牌照和公司數（逐項加總太大，看不出意思）；單一對象寫它的項數
 const summary = computed(() => {
   const owners = shown.value.flatMap(section => section.owners)
   if (only.value) return owners[0] && !owners[0].stopped ? ownerCounts(owners[0]) : ''
   const plates = owners.filter(owner => owner.type === 'plate').length, companies = owners.length - plates
-  return owners.length ? [plates ? `${plates} 個牌照` : '', companies ? `${companies} 間公司` : ''].filter(Boolean).join(' · ') + '。按進去看哪些事由我們負責、哪些由你自行辦理。' : ''
+  return owners.length ? [plates ? `${plates} 個牌照` : '', companies ? `${companies} 間公司` : ''].filter(Boolean).join(' · ') + '。按進去看哪些事已委託代辦、哪些由你自行辦理。' : ''
 })
 function openOwner(id) { uni.navigateTo({ url: '/pages/scope/scope?id=' + id }) }
 // 申請調整委託：開「其他代辦要求」，標題自動帶牌照或公司；牌照的會鎖定那個牌照
