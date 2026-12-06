@@ -30,10 +30,10 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           last="$(git tag --list 'android-apk/*' --sort=-version:refname | head -n1)"
-          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/*.md'; then
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/**/*.md' ':(exclude)app/ios/**' ':(exclude)app/test/**' ':(exclude)app/tool/testflight.sh' ':(exclude)app/tool/create-signing.mjs'; then
             echo build=true >> "$GITHUB_OUTPUT"
           else
-            echo "$last 之後 app/ 除說明檔外沒有改動，不打包"
+            echo "$last 之後 app/ 的 Android 相關程式碼沒有改動，不打包"
             echo build=false >> "$GITHUB_OUTPUT"
           fi
   build-and-upload:
@@ -51,6 +51,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties', 'app/pubspec.lock') }}
+          restore-keys: |
+            gradle-android-
       - name: Install Flutter
         env:
           FLUTTER_VERSION: 3.47.4

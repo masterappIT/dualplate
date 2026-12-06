@@ -33,10 +33,10 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           last="$(git tag --list 'testflight/*' --sort=-version:refname | head -n1)"
-          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/*.md'; then
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/**/*.md' ':(exclude)app/android/**' ':(exclude)app/test/**' ':(exclude)app/tool/build_apk.sh'; then
             echo build=true >> "$GITHUB_OUTPUT"
           else
-            echo "$last 之後 app/ 除說明檔外沒有改動，不打包"
+            echo "$last 之後 app/ 的 iOS 相關程式碼沒有改動，不打包"
             echo build=false >> "$GITHUB_OUTPUT"
           fi
   upload:
