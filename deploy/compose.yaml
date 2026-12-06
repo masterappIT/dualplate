@@ -12,6 +12,7 @@ services:
       - /srv/apps/dualplate/data:/srv/dualplate/data
       - /srv/apps/dualplate/backups:/srv/dualplate/backups
       - /srv/apps/dualplate/logs:/srv/dualplate/logs
+      - /srv/apps/dualplate/download:/srv/dualplate/download
     networks: [internal]
     # 平時約 100MB；批文卡 OCR 時會升高（兩個中文、一個英文辨識程式常駐，閒置 5 分鐘關閉）。
     # 2026-11-23 管理者同意由 768MB 調高：768MB 容器實測兩個中文辨識程式最高約 710MB，加上伺服器本身太接近上限。

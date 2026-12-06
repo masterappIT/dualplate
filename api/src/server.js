@@ -34,6 +34,7 @@ import { serviceModeRoutes, modes, startSelfManaged, loginLimit } from './servic
 import { seal } from './password-vault.js'
 import { supportRoutes } from './support.js'
 import { signupPublicRoutes, signupConfirmRoutes, signupRoutes, applicationLogin } from './signup.js'
+import { clientVersionPublicRoutes, clientVersionAdminRoutes } from './client-versions.js'
 import { accountClosureRoutes } from './account-closure.js'
 import { plateDeleteRoutes } from './plate-delete.js'
 import { requestCancelRoutes } from './request-cancel.js'
@@ -139,6 +140,7 @@ export const server = http.createServer(async (req, res) => {
     // 承租方專屬連結（不需登入；連結＋電話末 4 碼）
     if (await renterPublicRoutes(req, res, url)) return
     if (await signupConfirmRoutes(req, res, url)) return
+    if (await clientVersionPublicRoutes(req, res, url, { json, fail })) return
     if (path === '/api/health') { const status = health(); return json(res, status.ok ? 200 : 503, status) }
     if (path === '/api/admin/login' && req.method === 'POST') {
       const body = await parseBody(req)
@@ -202,6 +204,7 @@ export const server = http.createServer(async (req, res) => {
     if (await serviceModeRoutes(req, res, url, user, { json, fail, parseBody })) return
     if (await supportRoutes(req, res, url, user, { json, fail, parseBody })) return
     if (await signupRoutes(req, res, url, user, { json, fail, parseBody })) return
+    if (await clientVersionAdminRoutes(req, res, url, user, { json, fail, parseBody })) return
     if (await accountClosureRoutes(req, res, url, user, { json, fail, parseBody, clientIp })) return
     if (await plateDeleteRoutes(req, res, url, user, { json, fail, parseBody })) return
     if (await requestCancelRoutes(req, res, url, user, { json, fail, parseBody })) return

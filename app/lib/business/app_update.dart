@@ -18,6 +18,7 @@ import '../ui/dialogs.dart';
 import '../ui/loading.dart';
 import '../ui/toast.dart';
 import '../core/api.dart' show Api, AppNav, apiBase;
+import '../core/external.dart' show launchExternal;
 
 // App 長時間留在背景，回到前台時隔這麼久才再讀一次版本
 const recheckAfter = Duration(hours: 6);
@@ -26,6 +27,39 @@ class AppVersion {
   const AppVersion({required this.versionCode, required this.versionName, required this.minVersionCode, required this.notes, required this.url});
   final int versionCode, minVersionCode;
   final String versionName, notes, url;
+}
+
+class IosVersion {
+  const IosVersion({required this.versionName, required this.minVersionName, required this.forceUpdate, required this.notes, required this.url});
+  final String versionName, minVersionName, notes, url;
+  final bool forceUpdate;
+}
+
+// 比較語意版本號（例：1.1.4 < 1.1.5 回傳負數）
+int compareVersion(String a, String b) {
+  List<int> parts(String v) => v.split('.').map((s) => int.tryParse(s.replaceAll(RegExp(r'\D.*$'), '')) ?? 0).toList();
+  final pa = parts(a), pb = parts(b);
+  final len = pa.length > pb.length ? pa.length : pb.length;
+  for (var i = 0; i < len; i++) {
+    final da = i < pa.length ? pa[i] : 0;
+    final db = i < pb.length ? pb[i] : 0;
+    if (da != db) return da - db;
+  }
+  return 0;
+}
+
+IosVersion? parseIosVersion(int statusCode, Object? data) {
+  if (statusCode != 200 || data is! Map) return null;
+  final versionName = data['versionName'] is String ? (data['versionName'] as String).trim() : '';
+  final url = data['url'] is String ? (data['url'] as String).trim() : '';
+  if (versionName.isEmpty || !RegExp(r'^https://').hasMatch(url)) return null;
+  return IosVersion(
+    versionName: versionName,
+    minVersionName: data['minVersionName'] is String ? (data['minVersionName'] as String).trim() : '',
+    forceUpdate: data['forceUpdate'] == true,
+    notes: data['notes'] is String ? (data['notes'] as String).trim() : '',
+    url: url,
+  );
 }
 
 // 版本檔的內容合格才用：versionCode 是整數、url 是 http(s) 網址；其餘欄位有預設。讀不到或格式不對就當沒有新版本，不打擾用戶
@@ -82,19 +116,31 @@ class UpdatePlatform {
   const UpdatePlatform();
   static const _channel = MethodChannel('dualplate/system');
 
-  // 已安裝 APK 的 versionCode：App 啟動時讀一次（main.dart 呼叫 load），之後直接用；讀不到是 0（不檢查）。
-  // 不在每次檢查時才問原生層：首頁的條款提示和導覽要等檢查完成，不能因為原生層沒有回應而卡住
+  // 已安裝 App 的版本號：App 啟動時讀一次（main.dart 呼叫 load），之後直接用；讀不到不檢查。
+  // 不在每次檢查時才問原生層：首頁的條款提示要等檢查完成，不能因為原生層沒有回應而卡住
   static int _installed = 0;
+  static String _installedName = '';
   static Future<void> load() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
-    try {
-      _installed = (await _channel.invokeMethod<int>('versionCode')) ?? 0;
-    } catch (_) {
-      _installed = 0;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        _installed = (await _channel.invokeMethod<int>('versionCode')) ?? 0;
+      } catch (_) {
+        _installed = 0;
+      }
+      return;
+    }
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      try {
+        _installedName = (await _channel.invokeMethod<String>('versionName'))?.trim() ?? '';
+      } catch (_) {
+        _installedName = '';
+      }
     }
   }
 
   Future<int> installedVersion() async => _installed;
+  Future<String> installedVersionName() async => _installedName;
+  Future<void> openStore(String url) => launchExternal(url);
 
   // App 自己的下載資料夾（files/_downloads），不需要儲存權限
   Future<String> downloadDir() async => (await _channel.invokeMethod<String>('downloadDir'))!;
@@ -153,14 +199,71 @@ class AppUpdate {
   UpdatePlatform platform;
   final DateTime Function() _now;
   AppVersion? latest;
+  IosVersion? latestIos;
   DateTime? fetchedAt;
   bool asked = false;
   Future<void>? _running;
 
-  // 只在安卓 App 做；正在檢查或下載時再呼叫，等同一次完成，不會另開提示
+  // Android 檢查 APK 更新；iOS 檢查後台版本設定（強制更新時導向 App Store）
   Future<void> check(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.android) return Future.value();
-    return _running ??= run(context).catchError((Object _) {}).whenComplete(() => _running = null);
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return _running ??= run(context).catchError((Object _) {}).whenComplete(() => _running = null);
+    }
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return _running ??= runIos(context).catchError((Object _) {}).whenComplete(() => _running = null);
+    }
+    return Future.value();
+  }
+
+  Future<IosVersion?> fetchLatestIos() async {
+    try {
+      final url = Uri.parse('$apiBase/api/public/client-version?platform=ios&t=${_now().millisecondsSinceEpoch}');
+      final response = await http.Response.fromStream(await Api.client.send(http.Request('GET', url)).timeout(const Duration(seconds: 8))).timeout(const Duration(seconds: 8));
+      Object? data;
+      try {
+        data = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+      } catch (_) {
+        data = null;
+      }
+      return parseIosVersion(response.statusCode, data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  Future<void> runIos(BuildContext context) async {
+    final current = await platform.installedVersionName();
+    if (current.isEmpty) return;
+    final page = AppNav.currentPath();
+    final at = fetchedAt;
+    if (latestIos == null || at == null || _now().difference(at) > recheckAfter) {
+      final found = await fetchLatestIos();
+      if (found != null) {
+        latestIos = found;
+        fetchedAt = _now();
+      }
+    }
+    final target = latestIos;
+    if (target == null) return;
+    final force = target.forceUpdate && target.minVersionName.isNotEmpty && compareVersion(current, target.minVersionName) < 0;
+    final hasNew = compareVersion(current, target.versionName) < 0;
+    if (!force && !hasNew) return;
+    if ((asked && !force) || AppNav.currentPath() != page || !context.mounted) return;
+    asked = true;
+    final title = '有新版本 ${target.versionName}';
+    if (force) {
+      final msg = '${target.notes.isNotEmpty ? '${target.notes}\n' : ''}這個版本已停止使用，請先更新。';
+      for (;;) {
+        if (!context.mounted) return;
+        await notice(context, title: title, msg: msg, ok: '前往下載', locked: true);
+        if (!context.mounted || !await _stillOn(context, page)) return;
+        await platform.openStore(target.url);
+      }
+    }
+    if (await ask(context, title: title, msg: target.notes, ok: '前往下載', cancel: '稍後') == 'confirm') {
+      await platform.openStore(target.url);
+    }
   }
 
   Future<AppVersion?> fetchLatest() async {

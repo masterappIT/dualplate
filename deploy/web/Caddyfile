@@ -17,6 +17,13 @@ http://{$ADMIN_DOMAIN}:80 {
         max_size 15MB
     }
     # 用容器名稱：共用的 edge 網絡上有其他產品也叫 api 的服務
+    # 後台直接上傳 Android APK（約 70MB，單獨放寬大小上限至 120MB）
+    handle /api/client-versions/android/apk {
+        request_body {
+            max_size 120MB
+        }
+        reverse_proxy dualplate-api:4100
+    }
     handle /api/* {
         reverse_proxy dualplate-api:4100
     }
@@ -53,6 +60,10 @@ http://{$MOBILE_DOMAIN}:80 {
     }
     # App 下載頁（靜態網頁，deploy/web/download/）：沿用本網域，不開新子網域
     redir /download /download/ 308
+    # 版本檢查檔由 API 動態輸出（後台「設定 › 客戶端版本」修改即時生效，向下相容所有舊版 Android App）
+    handle /download/version.json {
+        reverse_proxy dualplate-api:4100
+    }
     # 安卓 APK（約 32MB）不入 git、不入映像：放在主機 /srv/apps/dualplate/download/，唯讀掛進容器的 /srv/apk（deploy/compose.yaml）。
     # 檔案不在就回 404，不能落到下面的客戶端首頁。上傳步驟見 app/RELEASE.md「Android」
     handle /download/dualplate.apk {

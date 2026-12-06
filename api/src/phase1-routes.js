@@ -87,6 +87,22 @@ export async function phase1Routes(req, res, url, user, h) {
     db.prepare('UPDATE company_groups SET name=?,notes=? WHERE id=? AND tenant_id=?').run(body.name === undefined ? old.name : clean(body.name, 160), body.notes === undefined ? old.notes : clean(body.notes, 1000), old.id, tenant)
     return send(200, group(old.id))
   }
+  if (groupMatch && method === 'DELETE') {
+    const old = group(groupMatch[1]); if (!old) return error(404, '公司組不存在')
+    const linked = query('SELECT mainland_plate, local_plate, card_number FROM plate_assets WHERE group_id=? AND customer_id=?', old.id, old.customer_id)
+    if (linked.length) {
+      const labels = linked.map(p => p.mainland_plate || p.local_plate || `批文卡 ${p.card_number || ''}`.trim()).filter(Boolean).join('、')
+      return error(409, `這個公司組仍關聯著牌照（${labels || `${linked.length} 個`}），請先移轉或移除牌照連結`)
+    }
+    let ungroupedCount = 0
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      ungroupedCount = db.prepare('UPDATE companies SET group_id=NULL WHERE group_id=? AND tenant_id=?').run(old.id, tenant).changes
+      db.prepare('DELETE FROM company_groups WHERE id=? AND tenant_id=?').run(old.id, tenant)
+      db.exec('COMMIT')
+    } catch (e) { db.exec('ROLLBACK'); throw e }
+    return send(200, { deleted: true, id: old.id, ungroupedCount })
+  }
   if (path === '/api/companies' && method === 'GET') {
     if (customerId && !customer(customerId)) return error(404, '客戶不存在')
     return send(200, (customerId ? query('SELECT * FROM companies WHERE tenant_id=? AND customer_id=? ORDER BY name', tenant, customerId) : query('SELECT * FROM companies WHERE tenant_id=? ORDER BY name', tenant)).map(companySummary))

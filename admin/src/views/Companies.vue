@@ -3,7 +3,7 @@
     <div class="panel-head"><div><h2>公司組</h2><p>香港／澳門公司、內地公司與所屬牌照。</p></div><div class="heading-actions"><button v-if="companies.length > 1" class="button" @click="openBatch">批量填到期日</button><template v-if="isAdmin"><button class="button" @click="openNewGroup">＋ 新增公司組</button><button class="button primary" @click="newCompany">＋ 新增公司</button></template></div></div>
     <div v-if="!groups.length" class="empty">尚未建立公司組</div>
     <div v-for="group in groups" :key="group.id" class="company-group-block">
-      <div class="company-group-head"><div><h3>{{ group.name }}</h3><p v-if="groupNote(group)" class="cell-sub">{{ groupNote(group) }}</p></div><Button v-if="isAdmin" variant="text" size="sm" @click="openEditGroup(group)">編輯公司組</Button></div>
+      <div class="company-group-head"><div><h3>{{ group.name }}</h3><p v-if="groupNote(group)" class="cell-sub">{{ groupNote(group) }}</p></div><div v-if="isAdmin" class="row-actions"><Button variant="text" size="sm" @click="openEditGroup(group)">編輯公司組</Button><Button variant="text" size="sm" danger @click="removeGroup(group)">刪除公司組</Button></div></div>
       <div v-if="group.warnings?.length" class="status-warnings"><span v-for="warning in group.warnings" :key="warning" class="warning">{{ warning }}</span></div>
       <div class="group-plates"><span class="cell-sub">持有牌照</span><button v-for="plate in group.plates" :key="plate.id" type="button" class="group-plate" @click="emit('plate', plate.id)"><span class="group-plate-chips"><PlateChip :plate="plate.mainland_plate" /><PlateChip :plate="plate.local_plate" :route="plate.route" /></span><small>{{ plate.route }} · 口岸：{{ plate.port || '待設定' }} · {{ !plate.usage_status || plate.usage_status === '待核對' ? '使用待確認' : plate.usage_status }}</small></button><span v-if="!group.plates.length" class="cell-sub">尚未掛接兩地牌</span></div>
       <div class="company-columns">
@@ -52,6 +52,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { api, user } from '../api'
+import { confirm } from '../composables/confirm'
 import FormDialog from '../components/business/FormDialog.vue'
 import CompanyCard from '../components/business/CompanyCard.vue'
 import Button from '../components/ui/Button.vue'
@@ -82,6 +83,24 @@ function openEditGroup(group) { dialog.value = 'group'; dialogForm.value = { ...
 function newCompany() { dialog.value = 'new-company'; dialogForm.value = { groupId: '', jurisdiction: '香港', companyType: '有限公司', name: '', registrationNo: '', companyNumber: '', incorporatedOn: '', taxpayerType: '', status: '存續', statusChangedOn: '', nameEn: '', notes: '' }; dialogError.value = ''; lookupMatches.value = []; lookupError.value = ''; nameSuggestion.value = ''; nameProblem.value = '' }
 function editCompany(company) { dialog.value = 'company'; dialogForm.value = { ...company, companyType: company.companyType || company.company_type || '有限公司', nameEn: company.nameEn || company.name_en || '', groupId: company.group_id || '', registrationNo: company.registration_no || '', companyNumber: company.company_number || '', incorporatedOn: company.incorporated_on || '', taxpayerType: company.taxpayer_type || '', statusChangedOn: company.status_changed_on || '' }; dialogError.value = ''; lookupMatches.value = []; lookupError.value = ''; nameSuggestion.value = ''; nameProblem.value = '' }
 async function saveGroup() { dialogError.value = ''; dialogSaving.value = true; try { const isNew = dialog.value === 'new-group'; await api(isNew ? '/company-groups' : `/company-groups/${dialogForm.value.id}`, isNew ? 'POST' : 'PATCH', { ...dialogForm.value, customerId: props.initialCustomer }); dialog.value = null; saved('公司組已儲存') } catch (error) { dialogError.value = error.message; emit('error', error) } finally { dialogSaving.value = false } }
+async function removeGroup(group) {
+  if (group.plates?.length) {
+    const labels = group.plates.map(p => p.mainland_plate || p.local_plate || '牌照').join('、')
+    emit('error', new Error(`這個公司組仍關聯著牌照（${labels}），請先移轉或移除牌照連結`))
+    return
+  }
+  const names = (group.companies || []).map(c => c.name || c.name_en).filter(Boolean)
+  const message = names.length
+    ? `確定刪除公司組「${group.name}」？組內的 ${names.length} 間公司（${names.join('、')}）不會被刪除，會改為「未分組」。`
+    : `確定刪除公司組「${group.name}」？刪除後不能復原。`
+  if (!await confirm({ title: '刪除公司組', message, confirmText: '刪除', danger: true })) return
+  try {
+    await api(`/company-groups/${group.id}`, 'DELETE')
+    saved(names.length ? `已刪除公司組，${names.length} 間公司已移至未分組` : '公司組已刪除')
+  } catch (error) {
+    emit('error', error)
+  }
+}
 async function saveCompany() { dialogError.value = ''; nameSuggestion.value = ''; nameProblem.value = ''; dialogSaving.value = true; try { const isNew = dialog.value === 'new-company'; await api(isNew ? '/companies' : `/companies/${dialogForm.value.id}`, isNew ? 'POST' : 'PATCH', { ...dialogForm.value, customerId: props.initialCustomer }); dialog.value = null; saved('公司已儲存') } catch (error) { if (error.details?.suggestion) { nameSuggestion.value = error.details.suggestion; nameProblem.value = error.message } else { dialogError.value = error.message; emit('error', error) } } finally { dialogSaving.value = false } }
 async function lookupCompany() {
   lookupMatches.value = []; lookupError.value = ''
