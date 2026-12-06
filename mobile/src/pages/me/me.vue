@@ -1,6 +1,6 @@
 <template>
   <view class="page me">
-    <view class="profile-head" @click="goProfile"><view class="grow"><text class="page-title">{{ user?.name || '我的' }}</text><text class="subtle">{{ account }}</text></view><text class="link">我的資料 ›</text></view>
+    <view class="profile-head" @click="goProfile"><view class="grow"><view class="profile-name-row"><text class="page-title">{{ user?.name || '我的' }}</text><text v-if="loaded" class="pill" :class="selfManaged ? '' : 'blue'">{{ selfManaged ? '自己管理' : '托管客戶' }}</text></view><text class="subtle">{{ account }}</text></view><text class="link">我的資料 ›</text></view>
     <view class="card menu">
       <view class="menu-row" @click="goDeadlines"><text class="menu-name">到期提醒</text><text class="chev">›</text></view>
       <view v-if="!selfManaged" class="menu-row" @click="goScope"><text class="menu-name">委託內容</text><text class="chev">›</text></view>
@@ -68,6 +68,7 @@ onShow(load)
 </script>
 <style scoped>
 .profile-head{display:flex;align-items:center;gap:12px}
+.profile-name-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .menu{margin-top:16px;padding:0 16px}
 .entrust-card{margin-top:16px;padding:16px}.entrust-title{display:block;font-size:var(--fs-h);font-weight:800;color:var(--jade-deep)}.entrust-btn{width:100%;margin-top:12px}
 .menu-row{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--rule)}.menu-row:last-child{border-bottom:0}

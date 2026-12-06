@@ -10,6 +10,7 @@
       <button class="btn-sm solid save" :disabled="savingName || !nameChanged" @click="saveName">{{ savingName ? '正在儲存…' : '儲存顯示名稱' }}</button>
       <view class="ticket-rule" />
       <view class="kv">
+        <text class="k">服務方式</text><text class="v">{{ selfManaged ? '自己管理（免費）' : '托管服務（由顧問代辦）' }}</text>
         <text class="k">登入電郵</text><text class="v">{{ profile.me.email || '未設定' }}</text>
         <text class="k">登入手機</text><text class="v num">{{ profile.me.phone || '未設定' }}</text>
         <text class="k">微信</text><text class="v">{{ profile.me.wechatBound ? '已綁定' : '未綁定' }}</text>

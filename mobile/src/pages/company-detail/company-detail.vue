@@ -88,6 +88,7 @@
             </view>
           </view>
         </view>
+        <button v-if="selfManagedMode && !editing" class="btn-line danger-btn" :disabled="deleting" @click="deleteCompany">{{ deleting ? '正在刪除…' : '刪除這間公司' }}</button>
       </template>
 
       <view v-else-if="activeTab === 'plates'" class="card">
@@ -125,6 +126,7 @@ const filingsMap = ref({})
 const loaded = ref(false)
 const activeTab = ref('')
 const editing = ref(false)
+const deleting = ref(false)
 const completing = ref('')
 const lastCompleted = ref(null)
 
@@ -173,6 +175,24 @@ const jurLabel = computed(() => !currentCompany.value ? '' : currentCompany.valu
 const regLabel = computed(() => !currentCompany.value ? '登記號碼' : currentCompany.value.jurisdiction === '內地' ? '統一社會信用代碼' : currentCompany.value.jurisdiction === '澳門' ? '商業登記編號' : '商業登記號碼')
 const isPending = (type, id, field) => pending.value.some(x => x.entityType === type && x.entityId === id && (!field || x.field === field))
 const companyHint = hint => String(hint || '').replace('在「我的公司」', '按「修改公司資料」')
+
+async function deleteCompany() {
+  const c = currentCompany.value
+  if (!c || deleting.value) return
+  const label = c.name || c.nameEn || '這間公司'
+  const ok = await confirmBox.ask({ title: '確定刪除這間公司？', msg: `公司「${label}」及相關到期與報帳記錄會即時刪除，不能復原。`, ok: '刪除', cancel: '取消' })
+  if (!ok) return
+  deleting.value = true
+  try {
+    await api('/my/companies/' + encodeURIComponent(c.id), 'DELETE')
+    uni.showToast({ title: '已刪除公司', icon: 'none' })
+    setTimeout(() => uni.switchTab({ url: '/pages/companies/companies' }), 200)
+  } catch (e) {
+    uni.showToast({ title: e.message || '刪除失敗', icon: 'none' })
+  } finally {
+    deleting.value = false
+  }
+}
 const plateParts = label => String(label || '').split(' · ').filter(part => part && !part.includes('待補'))
 const filingWord = f => f.status === '已完成' ? (f.zeroFiling ? '零申報' : '已完成') : f.status === '已申報' ? '已申報' : f.status === '公司已註銷' ? '不需申報' : ['資料已收', '會計處理中'].includes(f.status) ? '辦理中' : '待交資料'
 const filingTone = f => ['已完成', '已申報'].includes(f.status) ? '' : f.status === '公司已註銷' ? 'gray' : f.status === '未開始' ? 'amber' : 'blue'
@@ -293,4 +313,5 @@ onShow(load)
 .rel-row{align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rule)}
 .rel-row:last-child{border-bottom:0;padding-bottom:0}
 .plates{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.danger-btn{width:100%;margin-top:4px;color:var(--overdue);border-color:var(--overdue)}
 </style>

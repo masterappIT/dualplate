@@ -745,10 +745,11 @@ class PlateDetailPageState extends State<PlateDetailPage> {
       )));
     }
     if (cardSelfManaged && !creating && truthy(summary['id'])) {
-      out.add(Blk(Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 4),
-        child: Link('刪除這個牌照 ›', color: C.ink2, align: TextAlign.center, onTap: () => go('/plate-delete?id=${Uri.encodeComponent(plateId)}')),
-      )));
+      out.add(Blk(
+        Btn('刪除這個牌照', kind: BtnKind.line, danger: true, expand: true, onTap: () => go('/plate-delete?id=${Uri.encodeComponent(plateId)}')),
+        top: 12,
+        bottom: 12,
+      ));
     }
     return out;
   }

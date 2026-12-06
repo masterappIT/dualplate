@@ -173,6 +173,7 @@ class ProfilePageState extends State<ProfilePage> with PageShow {
         save(savingName ? '正在儲存…' : '儲存顯示名稱', !(savingName || !nameChanged(nameCtl.text, me['name'])), saveName),
         const TicketRule(),
         Kv([
+          ('服務方式', Text(selfManaged ? '自己管理（免費）' : '托管服務（由顧問代辦）', style: ts(Fs.body, weight: w700, color: C.jadeDeep, height: 1.5))),
           ('登入電郵', Text(truthy(me['email']) ? jsString(me['email']) : '未設定', style: ts(Fs.body, height: 1.5))),
           ('登入手機', Text(truthy(me['phone']) ? jsString(me['phone']) : '未設定', style: numStyle(ts(Fs.body, height: 1.5)))),
           ('微信', Text(truthy(me['wechatBound']) ? '已綁定' : '未綁定', style: ts(Fs.body, height: 1.5))),

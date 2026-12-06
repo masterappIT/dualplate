@@ -258,7 +258,7 @@
     </view>
     <text v-if="!creating && summary.id && !plates[0]?.stopped_on" class="link stop-link" @click="openSelf('stop_renewal')">不再續期這個牌照 ›</text>
     <!-- 自管客戶刪除建錯的牌照（docs/tasks/self-managed-fixes-plan.md 第 13 步）；托管客戶目前狀態不動 -->
-    <text v-if="cardSelfManaged && !creating && summary.id" class="link stop-link delete-link" @click="openDelete">刪除這個牌照 ›</text>
+    <button v-if="cardSelfManaged && !creating && summary.id" class="btn-line delete-plate-btn" @click="openDelete">刪除這個牌照</button>
     <wd-action-sheet custom-class="choice-sheet" v-model="sheet.show" :title="sheet.title" :actions="sheet.actions" cancel-text="取消" @select="onSelect" @close="onClose" />
     <wd-message-box />
     <CardCapture ref="capture"/>
@@ -477,4 +477,5 @@ import StampMark from '../../components/StampMark.vue'
 .stop-link{display:block;text-align:center;padding:16px 0 4px;color:var(--ink-2)}
 .undated{margin-top:12px}.undated-title{display:block;color:var(--ink-3);font-size:var(--fs-meta);font-weight:700}.undated-note{margin-top:8px}
 .delete-link{padding-top:8px}
+.delete-plate-btn{width:100%;margin-top:12px;color:var(--overdue);border-color:var(--overdue)}
 </style>

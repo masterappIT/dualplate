@@ -38,6 +38,7 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
   bool loaded = false;
   String activeTab = '';
   late bool editing = widget.query['edit'] == '1';
+  bool deleting = false;
   String completing = '';
   Map<String, String>? lastCompleted;
 
@@ -132,6 +133,28 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
   Future<void> onSaved() async {
     _set(() => editing = false);
     await load();
+  }
+
+  Future<void> deleteCompany(Map company) async {
+    if (deleting) return;
+    final id = jsString(company['id']);
+    final label = truthy(company['name']) ? jsString(company['name']) : (truthy(company['nameEn']) ? jsString(company['nameEn']) : '這間公司');
+    final r = await ask(context, title: '確定刪除這間公司？', msg: '公司「$label」及相關到期與報帳記錄會即時刪除，不能復原。', ok: '刪除', cancel: '取消', danger: true);
+    if (r != 'confirm' || !mounted) return;
+    _set(() => deleting = true);
+    try {
+      await api('/my/companies/${Uri.encodeComponent(id)}', 'DELETE');
+      if (!mounted) return;
+      final nav = Navigator.of(context, rootNavigator: true);
+      context.go('/companies');
+      Timer(const Duration(milliseconds: 200), () {
+        if (nav.mounted) showToast(nav.context, '已刪除公司');
+      });
+    } catch (e) {
+      toast(e is ApiError ? e.message : '$e');
+    } finally {
+      _set(() => deleting = false);
+    }
   }
 
   Future<void> fillDate(Map d) async {
@@ -437,6 +460,12 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                       ],
                     ]),
                   ),
+                  bottom: 12,
+                ),
+              if (selfManagedMode && !editing)
+                Blk(
+                  Btn(deleting ? '正在刪除…' : '刪除這間公司', kind: BtnKind.line, danger: true, expand: true, enabled: !deleting, onTap: () => deleteCompany(currentCompany!)),
+                  top: 4,
                   bottom: 12,
                 ),
             ] else if (currentTab == 'plates')

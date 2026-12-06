@@ -310,6 +310,33 @@ export async function clientEditRoutes(req, res, url, user, { json, fail, parseB
     return json(res, 200, { ok: true, code: rule.code, period: body.period }), true
   }
   if (companyMatch) {
+    if (method === 'DELETE') {
+      const company = db.prepare('SELECT * FROM companies WHERE id=? AND tenant_id=? AND customer_id=?').get(companyMatch[1], tenant, customerId)
+      if (!company) return fail(res, 404, '公司不存在'), true
+      if (!selfManagedCustomer(customerId)) return fail(res, 403, '托管客戶的公司不能自行刪除，請聯絡顧問處理'), true
+      if (company.group_id) {
+        const linked = db.prepare('SELECT mainland_plate, local_plate, card_number FROM plate_assets WHERE group_id=? AND customer_id=?').all(company.group_id, customerId)
+        if (linked.length) {
+          const labels = linked.map(p => p.mainland_plate || p.local_plate || `批文卡 ${p.card_number || ''}`.trim()).filter(Boolean).join('、')
+          return fail(res, 409, `這間公司仍關聯著牌照（${labels || `${linked.length} 個`}），請先刪除相關牌照再刪除公司`), true
+        }
+      }
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        db.prepare('DELETE FROM filing_receipts WHERE filing_id IN (SELECT id FROM filing_periods WHERE company_id=?)').run(company.id)
+        db.prepare('DELETE FROM filing_periods WHERE company_id=?').run(company.id)
+        db.prepare("DELETE FROM tracked_items WHERE tenant_id=? AND owner_type='company' AND owner_id=?").run(tenant, company.id)
+        db.prepare('DELETE FROM service_scopes WHERE tenant_id=? AND owner_id=?').run(tenant, company.id)
+        db.prepare('DELETE FROM rule_completions WHERE tenant_id=? AND owner_id=?').run(tenant, company.id)
+        db.prepare('DELETE FROM customer_changes WHERE customer_id=? AND entity_id=?').run(customerId, company.id)
+        db.prepare('DELETE FROM companies WHERE id=?').run(company.id)
+        if (company.group_id && !db.prepare('SELECT 1 FROM companies WHERE group_id=? UNION ALL SELECT 1 FROM plate_assets WHERE group_id=? LIMIT 1').get(company.group_id, company.group_id)) {
+          db.prepare('DELETE FROM company_groups WHERE id=?').run(company.group_id)
+        }
+        db.exec('COMMIT')
+      } catch (error) { db.exec('ROLLBACK'); throw error }
+      return json(res, 200, { deleted: true, id: company.id }), true
+    }
     if (method !== 'PATCH') return fail(res, 405, '不支援此操作'), true
     const company = db.prepare('SELECT * FROM companies WHERE id=? AND tenant_id=? AND customer_id=?').get(companyMatch[1], tenant, customerId)
     if (!company) return fail(res, 404, '公司不存在'), true

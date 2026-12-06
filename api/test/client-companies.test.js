@@ -202,3 +202,46 @@ test('管理者改批文卡：照舊不自動建公司', async () => {
   assert.equal((await request(`/plate-assets/${p}`, 'PUT', { cardData: { ...cardData, company: '後台有限公司' } })).status, 200)
   assert.equal(companies(ids.customer).length, 0)
 })
+
+test('自管客戶可刪除未關聯牌照的公司，並清除附屬記錄', async () => {
+  const ids = client('自管')
+  const created = await add(ids, { jurisdiction: '香港', name: '建錯有限公司' })
+  assert.equal(created.status, 201)
+  const cid = created.body.id
+  state.db.prepare("INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,updated_by,updated_at) VALUES (?,?,?,?,?,?,?)").run('default', 'company', cid, 'hk_br', '2027-01-01', ids.customer, new Date().toISOString())
+  const res = await request(`/my/companies/${cid}`, 'DELETE', undefined, ids.token)
+  assert.equal(res.status, 200)
+  assert.equal(res.body.deleted, true)
+  assert.equal(companies(ids.customer).length, 0)
+  assert.equal(state.db.prepare("SELECT COUNT(*) count FROM tracked_items WHERE owner_id=?").get(cid).count, 0)
+})
+
+test('自管客戶刪除仍關聯牌照的公司時回 409 阻止', async () => {
+  const ids = client('自管')
+  const cardData = { cardNumber: `10${++seq}`, company: '綁牌有限公司', mainlandPlate: '粵Z8888港' }
+  const createdPlate = await request('/plate-assets', 'POST', { customerId: ids.customer, route: '粵港', mainlandPlate: '粵Z8888港', cardData }, ids.token)
+  assert.equal(createdPlate.status, 201)
+  const cid = companies(ids.customer)[0].id
+  const res = await request(`/my/companies/${cid}`, 'DELETE', undefined, ids.token)
+  assert.equal(res.status, 409)
+  assert.match(res.body.error, /仍關聯著牌照/)
+  assert.equal(companies(ids.customer).length, 1)
+})
+
+test('托管客戶不能自行刪除公司（403）', async () => {
+  const ids = client('托管')
+  const created = await add(ids, { jurisdiction: '香港', name: '托管公司有限公司' })
+  assert.equal(created.status, 201)
+  const res = await request(`/my/companies/${created.body.id}`, 'DELETE', undefined, ids.token)
+  assert.equal(res.status, 403)
+  assert.equal(companies(ids.customer).length, 1)
+})
+
+test('別的客戶或不存在的公司不能刪除（404）', async () => {
+  const a = client('自管'), b = client('自管')
+  const created = await add(a, { jurisdiction: '香港', name: '甲客戶有限公司' })
+  assert.equal(created.status, 201)
+  assert.equal((await request(`/my/companies/${created.body.id}`, 'DELETE', undefined, b.token)).status, 404)
+  assert.equal((await request('/my/companies/no-such-company', 'DELETE', undefined, a.token)).status, 404)
+  assert.equal(companies(a.customer).length, 1)
+})

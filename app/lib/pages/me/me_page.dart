@@ -192,14 +192,17 @@ class MePageState extends State<MePage> with PageShow {
     );
   }
 
-  // .profile-head：名字（頁標題）和帳戶；右邊「我的資料 ›」，整行可按
+  // .profile-head：名字（頁標題）＋身分標籤和帳戶；右邊「我的資料 ›」，整行可按
   Widget _profileHead() => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => context.push('/profile'),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              PageTitle(truthy(user?['name']) ? jsString(user!['name']) : '我的'),
+              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                PageTitle(truthy(user?['name']) ? jsString(user!['name']) : '我的'),
+                if (loaded) Pill(selfManaged ? '自己管理' : '托管客戶', tone: selfManaged ? Tone.green : Tone.blue),
+              ]),
               Subtle(accountText(user)),
             ]),
           ),
