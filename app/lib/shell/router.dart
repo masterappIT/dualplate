@@ -32,6 +32,7 @@ import '../pages/request_detail/request_detail_page.dart';
 import '../pages/requests/requests_page.dart';
 import '../pages/scope/scope_page.dart';
 import '../pages/self_change/self_change_page.dart';
+import '../pages/signup/signup_confirm_page.dart';
 import '../pages/signup/signup_page.dart';
 import '../pages/support/support_page.dart';
 import '../pages/terms/terms_page.dart';
@@ -112,6 +113,12 @@ GoRouter buildRouter({String initialLocation = '/sample'}) {
         path: '/plate-detail',
         parentNavigatorKey: root,
         pageBuilder: (context, state) => PopInPage(key: state.pageKey, child: PlateDetailPage(id: state.uri.queryParameters['id'] ?? '', creating: state.uri.queryParameters['new'] == '1')),
+      ),
+      // 註冊確認連結（Universal Links / App Links）：/signup-confirm/:token
+      GoRoute(
+        path: '/signup-confirm/:token',
+        parentNavigatorKey: root,
+        pageBuilder: (context, state) => PopInPage(key: state.pageKey, child: SignupConfirmPage(token: state.pathParameters['token'] ?? '')),
       ),
       for (final MapEntry(key: path, value: build) in _pageBuilders.entries)
         GoRoute(path: path, parentNavigatorKey: root, pageBuilder: (context, state) => PopInPage(key: state.pageKey, child: build(state.uri.queryParameters))),

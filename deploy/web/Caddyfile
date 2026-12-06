@@ -45,6 +45,12 @@ http://{$MOBILE_DOMAIN}:80 {
     handle /r/* {
         reverse_proxy dualplate-api:4100
     }
+    handle /signup-confirm/* {
+        reverse_proxy dualplate-api:4100
+    }
+    handle /.well-known/* {
+        reverse_proxy dualplate-api:4100
+    }
     # App 下載頁（靜態網頁，deploy/web/download/）：沿用本網域，不開新子網域
     redir /download /download/ 308
     # 安卓 APK（約 32MB）不入 git、不入映像：放在主機 /srv/apps/dualplate/download/，唯讀掛進容器的 /srv/apk（deploy/compose.yaml）。

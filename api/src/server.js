@@ -33,7 +33,7 @@ import { seedDemo } from './demo-seed.js'
 import { serviceModeRoutes, modes, startSelfManaged, loginLimit } from './service-mode.js'
 import { seal } from './password-vault.js'
 import { supportRoutes } from './support.js'
-import { signupPublicRoutes, signupRoutes, applicationLogin } from './signup.js'
+import { signupPublicRoutes, signupConfirmRoutes, signupRoutes, applicationLogin } from './signup.js'
 import { accountClosureRoutes } from './account-closure.js'
 import { plateDeleteRoutes } from './plate-delete.js'
 import { requestCancelRoutes } from './request-cancel.js'
@@ -138,6 +138,7 @@ export const server = http.createServer(async (req, res) => {
   try {
     // 承租方專屬連結（不需登入；連結＋電話末 4 碼）
     if (await renterPublicRoutes(req, res, url)) return
+    if (await signupConfirmRoutes(req, res, url)) return
     if (path === '/api/health') { const status = health(); return json(res, status.ok ? 200 : 503, status) }
     if (path === '/api/admin/login' && req.method === 'POST') {
       const body = await parseBody(req)

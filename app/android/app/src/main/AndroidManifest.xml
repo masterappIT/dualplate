@@ -40,9 +40,23 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="true"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- 註冊確認連結（Android App Links）：點擊 https://dualplate.masterappinc.com/signup-confirm/<token> 直接打開 App -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="dualplate.masterappinc.com"
+                    android:pathPrefix="/signup-confirm/"/>
             </intent-filter>
         </activity>
         <!-- App 內更新：系統安裝畫面經這裏讀 files/_downloads/ 的 APK（MainActivity.install） -->

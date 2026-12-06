@@ -141,12 +141,12 @@ void main() {
       expect([writes().length, find.text('香港手機號碼應為 8 位').evaluate().length], [0, 1]);
     });
 
-    testPage('送出：POST /public/signup，號碼加區號、稱呼去空格、附條款版本', (tester) async {
+    testPage('送出：POST /public/signup，號碼加區號、稱呼去空格、附條款版本與裝置來源', (tester) async {
       await open(tester, '/signup', signedIn: false);
       await fillSignup(tester);
       await tapText(tester, '我已閱讀並同意');
       await tapText(tester, '提交申請');
-      expect(lines(), [line('POST', '/api/public/signup', {'phone': '+85291234567', 'name': '陳先生', 'password': 'password-10', 'acceptTerms': true, 'termsVersion': 3})]);
+      expect(lines(), [line('POST', '/api/public/signup', {'phone': '+85291234567', 'name': '陳先生', 'password': 'password-10', 'acceptTerms': true, 'termsVersion': 3, 'channel': 'android_app'})]);
     });
 
     testPage('送出成功：顯示「申請已收到」，表格收起', (tester) async {

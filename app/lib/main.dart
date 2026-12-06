@@ -10,6 +10,7 @@ import 'business/company_editor.dart';
 import 'business/support_unread.dart';
 import 'core/session.dart';
 import 'pages/companies/companies_page.dart';
+import 'pages/signup/signup_confirm_page.dart' show signupConfirmDeepLink;
 import 'shell/launch_view.dart';
 import 'shell/router.dart';
 import 'shell/system_bars.dart';
@@ -30,6 +31,9 @@ Future<void> main() async {
     // 讀不到登入資料（例如 Keychain 暫時不能用）：當作未登入
   }
   if (_devStart.isNotEmpty) return runApp(DualplateApp(initialLocation: _devStart));
+  // 經註冊確認深層連結冷啟動時，直接打開確認頁，不經過啟動動畫改寫成登入頁
+  final deepLink = signupConfirmDeepLink(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
+  if (deepLink != null) return runApp(DualplateApp(initialLocation: deepLink));
   // 啟動畫面（階段 4，shell/launch_view.dart）：iOS 第一幀等啟動圖載入好才畫，和原生啟動畫面接上
   if (defaultTargetPlatform == TargetPlatform.iOS) FirstFrame.defer();
   runApp(LaunchGate(app: (next) => DualplateApp(initialLocation: next)));

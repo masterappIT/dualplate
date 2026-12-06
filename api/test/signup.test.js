@@ -308,3 +308,168 @@ test('被拒絕未滿 30 天的申請保留', async () => {
   state.db.prepare('UPDATE signup_applications SET decided_at=? WHERE id=?').run(new Date(Date.now() - 29 * 86400000).toISOString(), row.id)
   assert.equal((await login(row.phone)).body.code, 'SIGNUP_REJECTED')
 })
+
+function rawRequest(fullPath, method = 'GET') {
+  const incoming = Readable.from([])
+  Object.assign(incoming, { method, url: fullPath, headers: { host: 'localhost', 'x-forwarded-for': freshIp() } })
+  return new Promise(resolve => state.server.emit('request', incoming, {
+    headers: {},
+    setHeader(k, v) { this.headers[k.toLowerCase()] = v },
+    writeHead(status, h = {}) { this.status = status; for (const [k, v] of Object.entries(h)) this.headers[k.toLowerCase()] = v },
+    end(data) { resolve({ status: this.status, headers: this.headers, text: typeof data === 'string' ? data : '' }) },
+  }))
+}
+const issueLink = (id, token = 'admin') => request(`/signup-applications/${id}/confirm-link`, 'POST', undefined, token)
+const tokenFromUrl = url => url.split('/signup-confirm/')[1]
+
+test('接受有效的註冊裝置來源並在列表中回傳名稱', async () => {
+  const ios = await applied({ channel: 'ios_app' })
+  const android = await applied({ channel: 'android_app' })
+  const h5 = await applied({ channel: 'h5' })
+  const wx = await applied({ channel: 'mp_weixin' })
+  const rows = (await list()).body
+  assert.equal(rows.find(r => r.id === ios.id).channelLabel, 'iOS App')
+  assert.equal(rows.find(r => r.id === android.id).channelLabel, 'Android App')
+  assert.equal(rows.find(r => r.id === h5.id).channelLabel, '網頁版')
+  assert.equal(rows.find(r => r.id === wx.id).channelLabel, '微信小程序')
+})
+
+test('不合法的註冊裝置來源被拒絕', async () => {
+  for (const bad of ['', 'desktop', null, 123, ['ios_app']]) {
+    assert.equal((await apply(form({ channel: bad }))).status, 400)
+  }
+})
+
+test('管理者產生確認連結並按裝置來源組出對應訊息', async () => {
+  const appRow = await applied({ name: '林生', channel: 'ios_app' })
+  const res = await issueLink(appRow.id)
+  assert.equal(res.status, 201)
+  assert.match(res.body.url, /\/signup-confirm\/[0-9a-f]{64}$/)
+  assert.match(res.body.message, /林生/)
+  assert.match(res.body.message, /「車牌管家」App/)
+  assert.ok(res.body.message.includes(res.body.url))
+
+  const wxRow = await applied({ name: '陳太', channel: 'mp_weixin' })
+  const wxRes = await issueLink(wxRow.id)
+  assert.equal(wxRes.status, 201)
+  assert.match(wxRes.body.message, /微信小程序/)
+})
+
+test('非管理者、未登入、別的租戶或不存在的申請不能產生確認連結', async () => {
+  const row = await applied()
+  assert.equal((await issueLink(row.id, 'staff')).status, 403)
+  assert.equal((await issueLink(row.id, 'client')).status, 403)
+  assert.equal((await issueLink(row.id, null)).status, 401)
+  assert.equal((await issueLink(row.id, 'other-admin')).status, 404)
+  assert.equal((await issueLink('missing-id')).status, 404)
+  assert.equal((await request(`/signup-applications/${row.id}/confirm-link`, 'GET')).status, 405)
+})
+
+test('已處理的申請不能再產生確認連結', async () => {
+  const row = await applied()
+  await approve(row.id)
+  assert.equal((await issueLink(row.id)).status, 409)
+})
+
+test('重新產生確認連結會作廢舊連結', async () => {
+  const row = await applied()
+  const first = await issueLink(row.id)
+  const second = await issueLink(row.id)
+  assert.equal((await rawRequest(`/signup-confirm/${tokenFromUrl(first.body.url)}`)).status, 404)
+  assert.equal((await rawRequest(`/signup-confirm/${tokenFromUrl(second.body.url)}`)).status, 200)
+})
+
+test('打開確認頁（GET）顯示遮蔽號碼與按鈕，不自動開通', async () => {
+  const row = await applied({ name: '何先生', channel: 'android_app' })
+  const link = await issueLink(row.id)
+  const token = tokenFromUrl(link.body.url)
+  const page = await rawRequest(`/signup-confirm/${token}`)
+  assert.equal(page.status, 200)
+  assert.match(page.text, /何先生/)
+  assert.match(page.text, /\*\*\*\*/)
+  assert.match(page.text, /Android App/)
+  assert.match(page.text, /確認是本人申請，立即開通/)
+  assert.equal(state.db.prepare('SELECT status FROM signup_applications WHERE id=?').get(row.id).status, '審批中')
+})
+
+test('透過確認連結點確認（POST）自動開通自管帳戶並可直接登入', async () => {
+  const row = await applied({ name: '周先生', channel: 'h5' })
+  const token = tokenFromUrl((await issueLink(row.id)).body.url)
+  const confirmed = await rawRequest(`/signup-confirm/${token}/confirm`, 'POST')
+  assert.equal(confirmed.status, 303)
+  assert.equal(confirmed.headers.location, `/signup-confirm/${token}`)
+
+  const afterPage = await rawRequest(`/signup-confirm/${token}`)
+  assert.equal(afterPage.status, 200)
+  assert.match(afterPage.text, /帳戶已開通/)
+
+  const entry = await login(row.phone, row.password)
+  assert.equal(entry.status, 200)
+  assert.equal(entry.body.user.serviceMode, '自管')
+})
+
+test('透過確認連結點非本人（POST）自動拒絕申請並清除密碼加密副本', async () => {
+  const row = await applied({ name: '誤填先生', channel: 'ios_app' })
+  const token = tokenFromUrl((await issueLink(row.id)).body.url)
+  const rejected = await rawRequest(`/signup-confirm/${token}/reject`, 'POST')
+  assert.equal(rejected.status, 303)
+
+  const afterPage = await rawRequest(`/signup-confirm/${token}`)
+  assert.equal(afterPage.status, 200)
+  assert.match(afterPage.text, /已取消該筆申請/)
+
+  const stored = state.db.prepare('SELECT status, reject_note, password_enc FROM signup_applications WHERE id=?').get(row.id)
+  assert.equal(stored.status, '已拒絕')
+  assert.equal(stored.reject_note, '號碼持有人回報非本人')
+  assert.equal(stored.password_enc, null)
+})
+
+test('已過期或格式錯誤的確認連結回覆 404', async () => {
+  const row = await applied()
+  const token = tokenFromUrl((await issueLink(row.id)).body.url)
+  state.db.prepare('UPDATE signup_confirm_links SET expires_at=? WHERE application_id=?').run(new Date(Date.now() - 60000).toISOString(), row.id)
+  assert.equal((await rawRequest(`/signup-confirm/${token}`)).status, 404)
+  assert.equal((await rawRequest(`/signup-confirm/${token}/confirm`, 'POST')).status, 404)
+  assert.equal((await rawRequest('/signup-confirm/not-a-valid-token')).status, 404)
+})
+
+test('公開確認 JSON API 可查詢、確認開通與阻止重複操作', async () => {
+  const row = await applied({ name: '李小姐', channel: 'ios_app' })
+  const token = tokenFromUrl((await issueLink(row.id)).body.url)
+  const info = await request(`/public/signup-confirm/${token}`, 'GET', undefined, null)
+  assert.equal(info.status, 200)
+  assert.equal(info.body.status, '審批中')
+  assert.equal(info.body.channel, 'ios_app')
+  assert.match(info.body.maskedPhone, /\*\*\*\*/)
+
+  const done = await request(`/public/signup-confirm/${token}/confirm`, 'POST', {}, null)
+  assert.equal(done.status, 200)
+  assert.equal(done.body.status, '已批准')
+
+  const again = await request(`/public/signup-confirm/${token}/confirm`, 'POST', {}, null)
+  assert.equal(again.status, 409)
+  assert.equal((await login(row.phone, row.password)).status, 200)
+})
+
+test('提供 iOS Universal Links 與 Android App Links 驗證檔', async () => {
+  const aasa = await rawRequest('/.well-known/apple-app-site-association')
+  assert.equal(aasa.status, 200)
+  assert.match(aasa.headers['content-type'], /application\/json/)
+  const aasaBody = JSON.parse(aasa.text)
+  assert.deepEqual(aasaBody.applinks.details[0].appIDs, ['YU6GT6HQJ8.com.masterappinc.dualplate'])
+  assert.deepEqual(aasaBody.applinks.details[0].components, [{ '/': '/signup-confirm/*' }])
+
+  const defaultAssetlinks = JSON.parse((await rawRequest('/.well-known/assetlinks.json')).text)
+  assert.equal(defaultAssetlinks[0].target.package_name, 'com.masterappinc.dualplate')
+  assert.deepEqual(defaultAssetlinks[0].target.sha256_cert_fingerprints, ['FE:E7:DE:85:F2:C8:02:E7:65:D6:10:BF:FA:B0:65:07:77:DC:C8:5F:80:2C:7A:66:7E:C2:54:5D:BA:C5:24:F1'])
+
+  process.env.ANDROID_SHA256_CERT_FINGERPRINTS = 'AA:BB:CC, DD:EE:FF'
+  try {
+    const assetlinks = await rawRequest('/.well-known/assetlinks.json')
+    assert.equal(assetlinks.status, 200)
+    assert.match(assetlinks.headers['content-type'], /application\/json/)
+    const listBody = JSON.parse(assetlinks.text)
+    assert.equal(listBody[0].target.package_name, 'com.masterappinc.dualplate')
+    assert.deepEqual(listBody[0].target.sha256_cert_fingerprints, ['AA:BB:CC', 'DD:EE:FF'])
+  } finally { delete process.env.ANDROID_SHA256_CERT_FINGERPRINTS }
+})

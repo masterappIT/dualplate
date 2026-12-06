@@ -54,6 +54,12 @@ function openTerms(tab) { uni.navigateTo({ url: '/pages/terms/terms?tab=' + tab 
 function goLogin() { uni.reLaunch({ url: '/pages/login/login' }) }
 onMounted(async () => { try { terms.value = await publicApi('/public/terms') } catch {} finally { loaded.value = true } })
 
+// 偵測註冊來源（微信小程序或網頁版），供後台顯示並組出對應確認連結訊息
+let signupChannel = 'h5'
+// #ifdef MP-WEIXIN
+signupChannel = 'mp_weixin'
+// #endif
+
 async function submit() {
   error.value = ''
   const area = areaCodes[areaIndex.value], digits = phone.value.replace(/\D/g, '')
@@ -65,7 +71,7 @@ async function submit() {
   if (!agree.value) return (error.value = '請先閱讀並同意服務條款及私隱聲明')
   busy.value = true
   try {
-    await api('/public/signup', 'POST', { phone: `${area.code}${digits}`, name: name.value.trim(), password: password.value, acceptTerms: true, termsVersion: terms.value.version })
+    await api('/public/signup', 'POST', { phone: `${area.code}${digits}`, name: name.value.trim(), password: password.value, acceptTerms: true, termsVersion: terms.value.version, channel: signupChannel })
     sent.value = true
     uni.pageScrollTo({ scrollTop: 0, duration: 0 })
   } catch (e) {
