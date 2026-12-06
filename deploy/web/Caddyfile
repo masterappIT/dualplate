@@ -13,11 +13,9 @@ http://{$ADMIN_DOMAIN}:80 {
     header X-Robots-Tag "noindex, nofollow"
     header Content-Security-Policy "frame-ancestors 'none'"
     header /api/* Cache-Control "no-store"
-    request_body {
-        max_size 15MB
-    }
     # 用容器名稱：共用的 edge 網絡上有其他產品也叫 api 的服務
-    # 後台直接上傳 Android APK（約 70MB，單獨放寬大小上限至 120MB）
+    # 注意：不可在頂層寫 request_body 15MB，否則會先包一層 MaxBytesReader，內層 handle 無法放寬至 120MB。
+    # 後台／CI 直接上傳 Android APK（約 70MB，單獨放寬大小上限至 120MB）
     handle /api/client-versions/android/apk {
         request_body {
             max_size 120MB
@@ -25,6 +23,9 @@ http://{$ADMIN_DOMAIN}:80 {
         reverse_proxy dualplate-api:4100
     }
     handle /api/* {
+        request_body {
+            max_size 15MB
+        }
         reverse_proxy dualplate-api:4100
     }
     handle /assets/* {
