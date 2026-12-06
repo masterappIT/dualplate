@@ -78,8 +78,18 @@ jobs:
           flutter build apk --release
           APK="build/app/outputs/flutter-apk/app-release.apk"
           APKSIGNER="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -1)"
-          CERT="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-1 digest: //p')"
-          test "$CERT" = "0a116b442e25a8ec4b3090e5243f228e876e711f"
+          echo "Using apksigner: $APKSIGNER"
+          VERIFY_OUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1)" || {
+            echo "apksigner verify failed:" >&2
+            echo "$VERIFY_OUT" >&2
+            exit 1
+          }
+          echo "$VERIFY_OUT"
+          CERT="$(printf '%s\n' "$VERIFY_OUT" | sed -n 's/^Signer #1 certificate SHA-1 digest:[[:space:]]*//p' | head -n1 | tr '[:upper:]' '[:lower:]' | tr -d '\r ')"
+          if [ "$CERT" != "0a116b442e25a8ec4b3090e5243f228e876e711f" ]; then
+            echo "Unexpected APK signer SHA-1: '$CERT' (expected 0a116b442e25a8ec4b3090e5243f228e876e711f)" >&2
+            exit 1
+          fi
           echo "Verified APK signer SHA-1: $CERT"
       - name: Upload APK to production
         env:
