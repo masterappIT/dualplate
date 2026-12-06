@@ -6,7 +6,6 @@ import 'package:dualplate/business/card_capture.dart';
 import 'package:dualplate/business/company_editor.dart';
 import 'package:dualplate/business/page_show.dart';
 import 'package:dualplate/business/plate_chip.dart';
-import 'package:dualplate/business/welcome_guide.dart';
 import 'package:dualplate/core/api.dart';
 import 'package:dualplate/core/session.dart';
 import 'package:dualplate/main.dart';
@@ -335,60 +334,18 @@ void main() {
     });
   });
 
-  group('使用導覽', () {
-    Future<void> openFresh(WidgetTester tester, String mode) async {
+  group('使用導覽（已移除）', () {
+    testWidgets('第一次登入首頁不再彈出使用導覽', (tester) async {
       tester.view.physicalSize = const Size(1320, 2868);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       await Session.load();
-      Session.debugSet(token: 't', user: {'id': 'u1', 'name': '李先生'}, mode: mode);
+      Session.debugSet(token: 't', user: {'id': 'u1', 'name': '李先生'}, mode: '托管');
       await tester.pumpWidget(const DualplateApp(initialLocation: '/index'));
       await settle(tester, 12);
-    }
-
-    testWidgets('第一次登入自動出現，托管版第 1 步', (tester) async {
-      await openFresh(tester, '托管');
-      expect([find.text('第 1 / 3 步').evaluate().length, find.text(custodyGuideSteps[0].$2).evaluate().length], [1, 1]);
-    });
-
-    testWidgets('自管客戶看自管版', (tester) async {
-      overview = emptySelfOverview();
-      await openFresh(tester, '自管');
-      expect(find.text(selfGuideSteps[0].$2), findsOneWidget);
-    });
-
-    testWidgets('出現後記在本機，下次不再自動出現', (tester) async {
-      await openFresh(tester, '托管');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.get('welcomeGuide:u1'), isNotNull);
-    });
-
-    testWidgets('「下一步」到第 2 步，最後一步按鈕是「開始使用」', (tester) async {
-      await openFresh(tester, '托管');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
-      expect([find.text('第 3 / 3 步').evaluate().length, find.text('開始使用').evaluate().length], [1, 1]);
-    });
-
-    testWidgets('「略過」關閉', (tester) async {
-      await openFresh(tester, '托管');
-      await tapText(tester, '略過');
       expect(find.byKey(const ValueKey('welcome-guide')), findsNothing);
-    });
-
-    testWidgets('點遮罩空白處關閉', (tester) async {
-      await openFresh(tester, '托管');
-      await tester.tapAt(const Offset(220, 300));
-      await settle(tester);
-      expect(find.byKey(const ValueKey('welcome-guide')), findsNothing);
-    });
-
-    testWidgets('點導覽卡本身不關閉', (tester) async {
-      await openFresh(tester, '托管');
-      await tester.tap(find.text('第 1 / 3 步'));
-      await settle(tester);
-      expect(find.byKey(const ValueKey('welcome-guide')), findsOneWidget);
+      expect(find.text('首頁一眼看清楚'), findsNothing);
     });
   });
 
@@ -760,10 +717,9 @@ void main() {
       expect(calls('GET', '/my/contact').length, 0);
     });
 
-    testWidgets('「使用導覽」重看導覽（即使已看過）', (tester) async {
+    testWidgets('我的頁不再顯示「使用導覽」入口', (tester) async {
       await open(tester, '/me');
-      await tapText(tester, '使用導覽');
-      expect(find.byKey(const ValueKey('welcome-guide')), findsOneWidget);
+      expect(find.text('使用導覽'), findsNothing);
     });
 
     testWidgets('退出登入先問確認，按「取消」不退出', (tester) async {

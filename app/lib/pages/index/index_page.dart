@@ -8,7 +8,6 @@ import '../../business/due_date.dart';
 import '../../business/num_text.dart';
 import '../../business/page_show.dart';
 import '../../business/plate_chip.dart';
-import '../../business/welcome_guide.dart';
 import '../../core/api.dart';
 import '../../business/app_update.dart';
 import '../../core/js.dart';
@@ -36,7 +35,6 @@ class IndexPageState extends State<IndexPage> with PageShow {
   Map<String, dynamic>? user = getUser();
   // App 版載入頁已先取好的資料（只有第一次打開有；安卓 App 是上次存下的資料，下面 load() 再取最新），免得數字由 0 跳到實數
   final HomeData? _home = takeHome();
-  bool guideReady = false;
   late bool loaded = _home != null;
   late J data = _home?.overview ?? emptyOverview();
   late List<dynamic> notices = _home?.notices.toList() ?? [];
@@ -59,12 +57,10 @@ class IndexPageState extends State<IndexPage> with PageShow {
       unawaited(context.push('/login'));
       return;
     }
-    // 安卓 App 先檢查新版本；條款提示等它關掉才出，條款提示處理完才顯示導覽，免得兩個彈出層疊在一起
+    // 安卓 App 先檢查新版本；條款提示等它關掉才出
     appUpdate.check(context).then((_) {
       if (!mounted) return null;
       return checkTerms(({required title, required msg, required ok, required cancel}) => ask(context, title: title, msg: msg, ok: ok, cancel: cancel));
-    }).then((result) {
-      if (result != 'opened') _set(() => guideReady = true);
     });
     try {
       final r = await Future.wait([api('/my/overview'), api('/my/notifications').catchError((_) => {'items': []})], eagerError: true);
@@ -172,7 +168,6 @@ class IndexPageState extends State<IndexPage> with PageShow {
             if (!selfManaged) Blk(Btn('請顧問幫我辦', kind: BtnKind.line, expand: true, onTap: () => context.push(requestPath(''))), top: 16),
           ]),
         ]),
-        if (guideReady) const WelcomeGuide(),
       ]),
     );
   }

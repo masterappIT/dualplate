@@ -89,7 +89,7 @@ class BottomStrip extends StatelessWidget {
           // 現有 App 的網頁停在那一條上面：畫面高度（vh）、底部安全區、鍵盤高度都按網頁的範圍算
           data: media.copyWith(
             size: Size(media.size.width, media.size.height - inset),
-            padding: media.padding.copyWith(bottom: 0),
+            padding: media.padding.copyWith(bottom: math.max(0.0, media.padding.bottom - inset)),
             viewPadding: media.viewPadding.copyWith(bottom: 0),
             viewInsets: media.viewInsets.copyWith(bottom: math.max(0.0, media.viewInsets.bottom - inset)),
           ),

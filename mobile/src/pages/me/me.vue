@@ -29,11 +29,9 @@
     <!-- 線上客服（docs/tasks/support-masterbox-plan.md）：自管、托管都有；托管放在顧問卡下面 -->
     <SupportCard v-if="loaded" />
     <view class="card menu">
-      <view class="menu-row" @click="guide=true"><text class="menu-name">使用導覽</text><text class="chev">›</text></view>
       <view class="menu-row" @click="goTerms"><text class="menu-name">服務條款及私隱聲明</text><text class="chev">›</text></view>
     </view>
     <view class="card logout-btn" @click="logout"><text class="logout-text">退出登入</text></view>
-    <WelcomeGuide v-if="guide" force @closed="guide=false" />
     <wd-message-box />
   </view>
 </template>
@@ -49,8 +47,7 @@ import { api, getUser, clearSession, startRequest, requestTone, clientStage, rem
 import PlateChip from '../../components/PlateChip.vue'
 import AdvisorCard from '../../components/AdvisorCard.vue'
 import SupportCard from '../../components/SupportCard.vue'
-import WelcomeGuide from '../../components/WelcomeGuide.vue'
-const user=ref(getUser()),requests=ref([]),plates=ref([]),loaded=ref(false),advisor=ref(null),unread=ref(0),unpaid=ref(false),guide=ref(false),selfManaged=ref(false),hasBills=ref(false)
+const user=ref(getUser()),requests=ref([]),plates=ref([]),loaded=ref(false),advisor=ref(null),unread=ref(0),unpaid=ref(false),selfManaged=ref(false),hasBills=ref(false)
 // 只用手機號碼或微信開通的帳戶，電郵是系統佔位，不顯示
 const account=computed(()=>{const email=user.value?.email||'';if(!isPlaceholderEmail(email))return email;return /@wechat\.invalid$/i.test(email)?'以微信登入':'以手機號碼登入'})
 async function load(){user.value=getUser();if(!user.value)return uni.navigateTo({url:'/pages/login/login'});try{const [list,overview,plateList]=await Promise.all([api('/requests'),api('/my/overview'),api('/plate-assets')]);requests.value=list;plates.value=plateList;advisor.value=overview.advisor;selfManaged.value=overview.serviceMode==='自管';rememberMode(overview.serviceMode);unread.value=overview.unreadNotifications||0;api('/my/fees').then(r=>{unpaid.value=Object.keys(r.outstanding||{}).length>0;hasBills.value=(r.items||[]).length>0}).catch(()=>{})}catch(e){uni.showToast({title:e.message,icon:'none'})}finally{loaded.value=true}}

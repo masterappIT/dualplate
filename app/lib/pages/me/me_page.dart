@@ -10,7 +10,6 @@ import '../../business/num_text.dart';
 import '../../business/page_show.dart';
 import '../../business/plate_chip.dart';
 import '../../business/support_card.dart';
-import '../../business/welcome_guide.dart';
 import '../../core/api.dart';
 import '../../core/js.dart';
 import '../../core/session.dart';
@@ -50,7 +49,7 @@ class MePage extends StatefulWidget {
 class MePageState extends State<MePage> with PageShow {
   Map<String, dynamic>? user = getUser();
   List<dynamic> requests = [], plates = [];
-  bool loaded = false, unpaid = false, guide = false, selfManaged = false, hasBills = false;
+  bool loaded = false, unpaid = false, selfManaged = false, hasBills = false;
   Map? advisor;
   Object? unread = 0;
 
@@ -166,7 +165,6 @@ class MePageState extends State<MePage> with PageShow {
             if (loaded) Blk(const SupportCard(), top: 16, bottom: 12),
             Blk(
               _menu([
-                _MenuRow('使用導覽', onTap: () => _set(() => guide = true)),
                 _MenuRow('服務條款及私隱聲明', onTap: () => context.push('/terms')),
               ]),
               top: 16,
@@ -190,7 +188,6 @@ class MePageState extends State<MePage> with PageShow {
             ),
           ]),
         ]),
-        if (guide) WelcomeGuide(force: true, onClosed: () => _set(() => guide = false)),
       ]),
     );
   }
