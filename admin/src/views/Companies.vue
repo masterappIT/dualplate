@@ -24,7 +24,7 @@
     <template v-else><div class="form-grid">
       <Field label="公司組"><Select v-model="dialogForm.groupId" :options="groupOptions" /></Field>
       <Field label="司法區"><Select v-model="dialogForm.jurisdiction" :options="['香港', '澳門', '內地']" /></Field>
-      <div class="company-name-fields"><Field label="公司名稱" required><TextInput v-model="dialogForm.name" /></Field><div v-if="nameSuggestion && dialogForm.jurisdiction === '內地'" class="company-suggestion"><p class="error">{{ nameProblem }}</p><Button variant="text" size="sm" @click="dialogForm.name = nameSuggestion; nameSuggestion = ''; nameProblem = ''">改用建議名稱</Button></div><Field v-if="dialogForm.jurisdiction === '香港'" label="英文名稱" required><TextInput v-model="dialogForm.nameEn" /></Field></div>
+      <div class="company-name-fields"><Field label="公司名稱" :required="dialogForm.jurisdiction !== '香港'"><TextInput v-model="dialogForm.name" :placeholder="dialogForm.jurisdiction === '香港' ? '無中文名可留空' : ''" /></Field><div v-if="nameSuggestion && dialogForm.jurisdiction === '內地'" class="company-suggestion"><p class="error">{{ nameProblem }}</p><Button variant="text" size="sm" @click="dialogForm.name = nameSuggestion; nameSuggestion = ''; nameProblem = ''">改用建議名稱</Button></div><Field v-if="dialogForm.jurisdiction === '香港'" label="英文名稱" required><TextInput v-model="dialogForm.nameEn" /></Field></div>
       <Field :label="registrationLabel(dialogForm.jurisdiction)"><TextInput v-model="dialogForm.registrationNo" /></Field>
       <Field v-if="dialogForm.jurisdiction === '香港'" label="公司編號（CR）"><TextInput v-model="dialogForm.companyNumber" /></Field>
       <Field label="成立日期"><DateInput v-model="dialogForm.incorporatedOn" label="成立日期" /></Field>
@@ -32,7 +32,7 @@
       <Field label="狀態"><Select v-model="dialogForm.status" :options="statuses" /></Field>
       <Field label="狀態變更日期"><DateInput v-model="dialogForm.statusChangedOn" label="狀態變更日期" /></Field>
       <Field label="備註"><TextInput v-model="dialogForm.notes" /></Field>
-    </div><div v-if="dialogForm.jurisdiction === '香港' && (dialog === 'company' || dialog === 'new-company')" class="lookup-box"><button type="button" class="button" :disabled="lookingUp" @click="lookupCompany">{{ lookingUp ? '查詢中…' : '向公司註冊處查詢' }}</button><span class="cell-sub">填了 8 位商業登記號碼會按號碼查，未填時按公司中文或英文名稱查。</span><p v-if="lookupError" class="error" role="alert">{{ lookupError }}</p><span v-if="lookupMatches.length > 1" class="cell-sub">找到 {{ lookupMatches.length }} 間存續公司，請核對後套用：</span><div v-for="item in lookupMatches" :key="`${item.registrationNo}:${item.name}:${item.englishName}`" class="lookup-result"><strong>{{ item.name }}</strong><span>商業登記號碼（BR）：{{ item.registrationNo || '—' }}</span><span>英文名稱：{{ item.englishName || '—' }}</span><span>成立日期：{{ item.incorporatedOn || '—' }}</span><span>公司類型：{{ item.companyType || '—' }}</span><span>註冊地址：{{ item.address || '—' }}</span><button type="button" class="button primary" @click="applyLookup(item)">套用查詢結果</button></div></div></template>
+    </div><div v-if="dialogForm.jurisdiction === '香港' && (dialog === 'company' || dialog === 'new-company')" class="lookup-box"><button type="button" class="button" :disabled="lookingUp" @click="lookupCompany">{{ lookingUp ? '查詢中…' : '向公司註冊處查詢' }}</button><span class="cell-sub">填了 8 位商業登記號碼會按號碼查，未填時按公司中文或英文名稱查。</span><p v-if="lookupError" class="error" role="alert">{{ lookupError }}</p><span v-if="lookupMatches.length > 1" class="cell-sub">找到 {{ lookupMatches.length }} 間存續公司，請核對後套用：</span><div v-for="item in lookupMatches" :key="`${item.registrationNo}:${item.name}:${item.englishName}`" class="lookup-result"><strong>{{ item.name || item.englishName }}</strong><span>商業登記號碼（BR）：{{ item.registrationNo || '—' }}</span><span>英文名稱：{{ item.englishName || '—' }}</span><span>成立日期：{{ item.incorporatedOn || '—' }}</span><span>公司類型：{{ item.companyType || '—' }}</span><span>註冊地址：{{ item.address || '—' }}</span><button type="button" class="button primary" @click="applyLookup(item)">套用查詢結果</button></div></div></template>
     <p v-if="dialogError" class="error" role="alert">{{ dialogError }}</p>
   </FormDialog>
   <Modal :open="batchOpen" title="批量填到期日" sub="同一事項、同一日期，一次填多間公司；原有備註保留。" @close="batchOpen = false">
@@ -99,7 +99,7 @@ async function lookupCompany() {
 function applyLookup(item) {
   if (!item) return
   dialogForm.value.registrationNo = item.registrationNo || dialogForm.value.registrationNo
-  dialogForm.value.name = item.name || dialogForm.value.name
+  dialogForm.value.name = item.name || ''
   dialogForm.value.nameEn = item.englishName || dialogForm.value.nameEn
   dialogForm.value.incorporatedOn = item.incorporatedOn || dialogForm.value.incorporatedOn
   dialogError.value = ''

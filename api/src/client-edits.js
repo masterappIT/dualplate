@@ -1,4 +1,5 @@
 import { db, id, now } from './db.js'
+import { lookupHkCompany } from './hk-lookup.js'
 import { cardData, cardFields } from './card.js'
 import { notify } from './client-portal.js'
 import { maskHkId } from './drivers.js'
@@ -55,7 +56,7 @@ const vehicleText = vehicleId => vehicleId ? db.prepare('SELECT plate FROM vehic
 const ownerRow = (type, ownerId) => type === 'card' || type === 'plate' ? db.prepare('SELECT * FROM plate_assets WHERE id=?').get(ownerId) : specs[type] ? db.prepare(`SELECT * FROM ${specs[type].table} WHERE id=?`).get(ownerId) : null
 function labelOf(type, row) {
   if (type === 'card' || type === 'plate') return plateLabel(row)
-  if (type === 'company') return row.name
+  if (type === 'company') return row.name || row.name_en || ''
   if (type === 'vehicle') return row.plate
   if (type === 'customer') return row.name
   return `司機 ${row.name}`
@@ -205,10 +206,10 @@ export async function changeReviewRoutes(req, res, url, user, { json, fail, pars
 // 客戶端：修改公司、車輛、司機和到期日；列出待核對的欄位
 export async function clientEditRoutes(req, res, url, user, { json, fail, parseBody }) {
   const path = url.pathname, method = req.method
-  const companyMatch = path.match(/^\/api\/my\/companies\/([^/]+)$/)
+  const companyMatch = path === '/api/my/companies/hk-lookup' ? null : path.match(/^\/api\/my\/companies\/([^/]+)$/)
   const vehicleMatch = path.match(/^\/api\/my\/vehicles\/([^/]+)$/)
   const driverMatch = path.match(/^\/api\/my\/drivers\/([^/]+)$/)
-  const known = path === '/api/my/pending' || path === '/api/my/drivers' || path === '/api/my/dates' || path === '/api/my/profile' || path === '/api/my/profile/name' || path === '/api/my/customer' || companyMatch || vehicleMatch || driverMatch
+  const known = path === '/api/my/pending' || path === '/api/my/drivers' || path === '/api/my/dates' || path === '/api/my/profile' || path === '/api/my/profile/name' || path === '/api/my/customer' || path === '/api/my/companies/hk-lookup' || companyMatch || vehicleMatch || driverMatch
   if (!known) return false
   if (user.role !== 'customer') return fail(res, 403, '此功能只供客戶使用'), true
   const tenant = user.tenant_id, customerId = user.customer_id
@@ -280,6 +281,14 @@ export async function clientEditRoutes(req, res, url, user, { json, fail, parseB
     const updated = save('customer', customer, next)
     return json(res, 200, { name: updated.name, kind: updated.kind, phone: updated.phone || '' }), true
   }
+  if (path === '/api/my/companies/hk-lookup') {
+    if (method !== 'POST') return fail(res, 405, '不支援此操作'), true
+    const body = await parseBody(req)
+    const allowed = ['registrationNo', 'name', 'nameEn']
+    if (Object.keys(body).some(key => !allowed.includes(key))) return fail(res, 400, '查詢條件無效'), true
+    const result = await lookupHkCompany({ body })
+    return (result.error ? fail(res, result.status, result.error) : json(res, 200, result.data)), true
+  }
   if (companyMatch) {
     if (method !== 'PATCH') return fail(res, 405, '不支援此操作'), true
     const company = db.prepare('SELECT * FROM companies WHERE id=? AND tenant_id=? AND customer_id=?').get(companyMatch[1], tenant, customerId)
@@ -289,7 +298,7 @@ export async function clientEditRoutes(req, res, url, user, { json, fail, parseB
     const hk = company.jurisdiction === '香港', mainland = company.jurisdiction === '內地', next = {}
     if (body.name !== undefined) {
       const name = mainland ? clean(mainlandName(body.name), 160) : clean(body.name, 160)
-      if (!name) return fail(res, 400, '公司名稱不可為空'), true
+      if (!name && !hk) return fail(res, 400, '公司名稱不可為空'), true
       const traditional = mainland ? traditionalChars(name) : []
       if (traditional.length) return json(res, 400, { error: `內地公司名稱須用簡體字（${traditional.map(item => `${item.from}→${item.to}`).join('、')}），建議：${toSimplified(name)}`, suggestion: toSimplified(name) }), true
       next.name = name
@@ -300,6 +309,9 @@ export async function clientEditRoutes(req, res, url, user, { json, fail, parseB
       if (!nameEn) return fail(res, 400, '香港公司必須填寫英文名稱'), true
       if (nameEn.length > 160 || !/^[A-Za-z0-9 ., &()'\-/]+$/.test(nameEn)) return fail(res, 400, '英文名稱只可用英文字母、數字和常見符號'), true
       next.nameEn = nameEn
+    }
+    if (hk && body.name !== undefined && !next.name && !(next.nameEn || (company.name_en || '').trim())) {
+      return fail(res, 400, '香港公司必須填寫英文名稱'), true
     }
     if (body.registrationNo !== undefined) next.registrationNo = clean(body.registrationNo, 100)
     if (body.companyNumber !== undefined) { if (!hk) return fail(res, 400, '只有香港公司有公司編號'), true; next.companyNumber = clean(body.companyNumber, 100) }

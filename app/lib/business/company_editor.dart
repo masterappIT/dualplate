@@ -57,6 +57,9 @@ class CompanyEditorState extends State<CompanyEditor> {
   late final Map<String, String> form = companyForm(c);
   late final ctl = {for (final key in const ['name', 'nameEn', 'registrationNo', 'companyNumber']) key: TextEditingController(text: form[key])};
   bool saving = false;
+  bool lookingUp = false;
+  String lookupError = '';
+  List<Map> lookupMatches = [];
 
   @override
   void dispose() {
@@ -71,6 +74,63 @@ class CompanyEditorState extends State<CompanyEditor> {
   }
 
   String get regLabel => regLabelOf(c['jurisdiction']);
+
+  Future<void> lookup() async {
+    if (lookingUp) return;
+    _set(() {
+      lookupError = '';
+      lookupMatches = [];
+    });
+    final registrationNo = (form['registrationNo'] ?? '').trim();
+    final name = (form['name'] ?? '').trim();
+    final nameEn = (form['nameEn'] ?? '').trim();
+    if (registrationNo.isNotEmpty && !RegExp(r'^\d{8}$').hasMatch(registrationNo)) {
+      _set(() => lookupError = '商業登記號碼須為 8 位數字');
+      return;
+    }
+    if (registrationNo.isEmpty && name.isEmpty && nameEn.isEmpty) {
+      _set(() => lookupError = '請先填寫 8 位商業登記號碼或公司名稱');
+      return;
+    }
+    _set(() => lookingUp = true);
+    try {
+      final result = await api('/my/companies/hk-lookup', 'POST', {'registrationNo': registrationNo, 'name': name, 'nameEn': nameEn});
+      final rawMatches = result is Map ? result['matches'] : null;
+      final list = rawMatches is List && rawMatches.isNotEmpty
+          ? rawMatches.whereType<Map>().toList()
+          : result is Map
+              ? [result]
+              : <Map>[];
+      _set(() => lookupMatches = list);
+    } catch (e) {
+      _set(() => lookupError = e is ApiError ? e.message : '查詢失敗，請稍後再試');
+    } finally {
+      _set(() => lookingUp = false);
+    }
+  }
+
+  void applyLookup(Map item) {
+    final brn = jsString(item['registrationNo']);
+    final name = jsString(item['name']);
+    final nameEn = jsString(item['englishName']);
+    final inc = jsString(item['incorporatedOn']);
+    _set(() {
+      if (brn.isNotEmpty) {
+        form['registrationNo'] = brn;
+        ctl['registrationNo']!.text = brn;
+      }
+      form['name'] = name;
+      ctl['name']!.text = name;
+      if (nameEn.isNotEmpty) {
+        form['nameEn'] = nameEn;
+        ctl['nameEn']!.text = nameEn;
+      }
+      if (inc.isNotEmpty) form['incorporatedOn'] = inc;
+      lookupMatches = [];
+      lookupError = '';
+    });
+    if (mounted) showToast(context, '已套用查詢結果，請按儲存');
+  }
 
   Future<void> save() async {
     if (saving) return;
@@ -99,6 +159,31 @@ class CompanyEditorState extends State<CompanyEditor> {
 
   Widget _input(String key, String placeholder) => Field(controller: ctl[key], placeholder: placeholder, onChanged: (v) => form[key] = v);
 
+  Widget _lookupBox() => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: C.card, border: Border.all(color: C.rule), borderRadius: BorderRadius.circular(R.card)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Btn(lookingUp ? '查詢中…' : '向公司註冊處查詢並套用', kind: BtnKind.small, enabled: !lookingUp, onTap: lookup),
+          const Padding(padding: EdgeInsets.only(top: 8), child: Subtle('填了 8 位商業登記號碼會按號碼查，未填時按中文或英文名稱查。')),
+          if (lookupError.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(lookupError, style: ts(Fs.meta, color: C.overdue, height: 1.5))),
+          if (lookupMatches.length > 1) Padding(padding: const EdgeInsets.only(top: 8), child: Subtle('找到 ${lookupMatches.length} 間存續公司，請核對後套用：')),
+          for (final item in lookupMatches)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: C.paper, border: Border.all(color: C.rule), borderRadius: BorderRadius.circular(R.control)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(truthy(item['name']) ? jsString(item['name']) : jsString(item['englishName']), style: ts(Fs.body, weight: w700, color: C.ink)),
+                Padding(padding: const EdgeInsets.only(top: 4), child: Subtle('商業登記號碼：${truthy(item['registrationNo']) ? jsString(item['registrationNo']) : '—'}')),
+                Padding(padding: const EdgeInsets.only(top: 2), child: Subtle('英文名稱：${truthy(item['englishName']) ? jsString(item['englishName']) : '—'}')),
+                Padding(padding: const EdgeInsets.only(top: 2), child: Subtle('成立日期：${truthy(item['incorporatedOn']) ? jsString(item['incorporatedOn']) : '—'}')),
+                Padding(padding: const EdgeInsets.only(top: 8), child: Btn('套用查詢結果', kind: BtnKind.small, solid: true, onTap: () => applyLookup(item))),
+              ]),
+            ),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final j = c['jurisdiction'];
@@ -108,11 +193,11 @@ class CompanyEditorState extends State<CompanyEditor> {
       decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.card)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const FieldLabel('公司名稱'),
-        _input('name', j == '內地' ? '按營業執照填寫（簡體字）' : '按商業登記證填寫'),
+        _input('name', j == '內地' ? '按營業執照填寫（簡體字）' : j == '香港' ? '按商業登記證填寫（無中文名可留空）' : '按商業登記證填寫'),
         if (j == '香港') ...[const FieldLabel('英文名稱'), _input('nameEn', '按公司註冊證書填寫')],
         FieldLabel(regLabel),
         _input('registrationNo', '按證件填寫$regLabel'),
-        if (j == '香港') ...[const FieldLabel('公司編號'), _input('companyNumber', '公司註冊證書上的編號')],
+        if (j == '香港') ...[_lookupBox(), const FieldLabel('公司編號'), _input('companyNumber', '公司註冊證書上的編號')],
         const FieldLabel('成立日期'),
         PickerBox(
           text: form['incorporatedOn']!.isNotEmpty ? form['incorporatedOn']! : '選擇日期',

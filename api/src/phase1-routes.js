@@ -9,6 +9,7 @@ import { scopeMap } from './entrustment.js'
 import { mainlandName, toSimplified, traditionalChars } from './hans.js'
 import { priceFor } from './pricing.js'
 import { insertFee } from './fees.js'
+import { lookupHkCompany } from './hk-lookup.js'
 import { computeDeadlines, ruleMatches, ruleScopes, ruleMethods, matchKeys, dateFields, itemGroups, defaultGroup, defaultService } from './rules.js'
 
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -57,7 +58,7 @@ export async function phase1Routes(req, res, url, user, h) {
     const br = one('SELECT expires_on FROM tracked_items WHERE tenant_id=? AND owner_type=? AND owner_id=? AND code=?', tenant, 'company', item.id, 'hk_br')
     const nar1Rule = rules().find(rule => rule.code === 'hk_nar1' && rule.active)
     const completions = new Set(query('SELECT code,owner_id,period FROM rule_completions WHERE tenant_id=? AND code=? AND owner_id=?', tenant, 'hk_nar1', item.id).map(entry => `${entry.code}:${entry.owner_id}:${entry.period}`))
-    const nar1 = nar1Rule && computeDeadlines({ rules: [nar1Rule], owners: [{ ownerType: 'company', ownerId: item.id, label: item.name, customerId: item.customer_id, facts: facts('company', item) }], tracked: new Map(), completions, windowDays: 365 }).find(entry => entry.ruleCode === 'hk_nar1')
+    const nar1 = nar1Rule && computeDeadlines({ rules: [nar1Rule], owners: [{ ownerType: 'company', ownerId: item.id, label: item.name || item.name_en, customerId: item.customer_id, facts: facts('company', item) }], tracked: new Map(), completions, windowDays: 365 }).find(entry => entry.ruleCode === 'hk_nar1')
     return { ...item, nameEn: item.name_en || '', brExpiresOn: br?.expires_on || null, nar1DueOn: nar1?.dueOn || null }
   }
   const customerId = url.searchParams.get('customerId')
@@ -99,8 +100,8 @@ export async function phase1Routes(req, res, url, user, h) {
     if (typeof targetCustomer !== 'string' || !targetCustomer.trim()) return error(400, '客戶 ID 無效')
     if (!customer(targetCustomer)) return error(404, '客戶不存在')
     if (body.name !== undefined && typeof body.name !== 'string' || body.jurisdiction !== undefined && typeof body.jurisdiction !== 'string' || body.registrationNo !== undefined && body.registrationNo !== null && typeof body.registrationNo !== 'string' || body.groupId !== undefined && body.groupId !== null && typeof body.groupId !== 'string' || body.nameEn !== undefined && typeof body.nameEn !== 'string') return error(400, '公司欄位類型無效')
-    const jurisdiction = body.jurisdiction ?? old?.jurisdiction, name = body.name ?? old?.name
-    if (!['香港', '澳門', '內地'].includes(jurisdiction) || !clean(name)) return error(400, '公司名稱或司法區無效')
+    const jurisdiction = body.jurisdiction ?? old?.jurisdiction, name = body.name ?? old?.name ?? ''
+    if (!['香港', '澳門', '內地'].includes(jurisdiction) || (jurisdiction !== '香港' && !clean(name))) return error(400, '公司名稱或司法區無效')
     const nameEn = jurisdiction === '香港' ? String(body.nameEn ?? (old?.jurisdiction === '香港' ? old.name_en : '') ?? '').trim().replace(/\s+/g, ' ') : ''
     if (jurisdiction === '香港' && !nameEn) return error(400, '香港公司必須填寫英文名稱')
     if (jurisdiction === '香港' && (nameEn.length > 160 || !/^[A-Za-z0-9 ., &()'\-/]+$/.test(nameEn))) return error(400, '英文名稱只可用英文字母、數字和常見符號')
@@ -134,82 +135,8 @@ export async function phase1Routes(req, res, url, user, h) {
     if (hkLookupMatch[1] && !item) return error(404, '公司不存在')
     if (item && item.jurisdiction !== '香港') return error(400, '只有香港公司可向公司註冊處查詢')
     const body = await parseBody(req)
-    for (const key of ['registrationNo', 'name', 'nameEn']) {
-      if (body[key] !== undefined && body[key] !== null && typeof body[key] !== 'string') return error(400, '查詢條件無效')
-    }
-    const brn = body.registrationNo !== undefined ? clean(body.registrationNo, 32) : clean(item?.registration_no, 32)
-    const name = body.name !== undefined ? clean(body.name, 160) : clean(item?.name, 160)
-    const nameEn = body.nameEn !== undefined ? clean(body.nameEn, 160) : clean(item?.name_en, 160)
-    if (brn && !/^\d{8}$/.test(brn)) return error(400, '商業登記號碼須為 8 位數字')
-    if (!brn && !name && !nameEn) return error(400, '請先填寫 8 位商業登記號碼或公司名稱')
-    const endpoint = process.env.HK_COMPANY_LOOKUP_URL || 'https://data.cr.gov.hk/cr/api/api/v1/api_builder/json/local/search'
-    const queryRegistry = async (key1, key2, key3) => {
-      const lookupUrl = new URL(endpoint)
-      lookupUrl.searchParams.set('query[0][key1]', key1)
-      lookupUrl.searchParams.set('query[0][key2]', key2)
-      lookupUrl.searchParams.set('query[0][key3]', key3)
-      let response
-      try {
-        response = await fetch(lookupUrl, { signal: AbortSignal.timeout(10000), headers: { accept: 'application/json' } })
-        if (!response.ok) return { error: [502, `公司註冊處接口回應錯誤（HTTP ${response.status}）`] }
-      } catch (lookupError) {
-        if (lookupError.name === 'TimeoutError' || lookupError.name === 'AbortError') return { error: [504, '公司註冊處查詢逾時，請稍後再試'] }
-        return { error: [502, '無法連線公司註冊處，請稍後再試'] }
-      }
-      let payload
-      try { payload = await response.json() } catch { return { error: [502, '公司註冊處回傳格式無法辨識'] } }
-      const records = []
-      const collect = value => { if (Array.isArray(value)) value.forEach(collect); else if (value && typeof value === 'object') { if (value.Brn || value.Chinese_Company_Name || value.English_Company_Name) records.push(value); Object.values(value).forEach(collect) } }
-      collect(payload)
-      return { records }
-    }
-    const convertDate = value => { const match = String(value || '').match(/^(\d{2})-(\d{2})-(\d{4})$/); return match ? `${match[3]}-${match[2]}-${match[1]}` : null }
-    const formatRecord = record => ({
-      registrationNo: String(record.Brn || brn || '').trim(),
-      name: record.Chinese_Company_Name || record.English_Company_Name || name || item?.name || '',
-      englishName: record.English_Company_Name || '',
-      address: record.Address_of_Registered_Office || '',
-      companyType: record.Company_Type || '',
-      incorporatedOn: convertDate(record.Date_of_Incorporation),
-      redomiciliationDate: convertDate(record['Re-domiciliation_Date'])
-    })
-    if (brn) {
-      const result = await queryRegistry('Brn', 'equal', brn)
-      if (result.error) return error(...result.error)
-      const found = result.records.find(record => String(record.Brn || '').replace(/\D/g, '') === brn)
-      if (!found) return error(404, '公司註冊處查無此存續公司，請人工核實')
-      const formatted = formatRecord(found)
-      return send(200, { ...formatted, queryBy: 'brn', matches: [formatted] })
-    }
-    const terms = [...new Set([name, nameEn].filter(Boolean))]
-    let records = []
-    for (const mode of ['equal', 'begins_with']) {
-      for (const term of terms) {
-        const result = await queryRegistry('Comp_name', mode, term)
-        if (result.error) return error(...result.error)
-        if (result.records.length) { records = result.records; break }
-      }
-      if (records.length) break
-    }
-    const seen = new Set()
-    const normalize = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
-    const targets = new Set(terms.map(normalize))
-    const matches = []
-    for (const record of records) {
-      const formatted = formatRecord(record)
-      const key = formatted.registrationNo || `${formatted.name}|${formatted.englishName}`
-      if (!key || seen.has(key)) continue
-      seen.add(key)
-      matches.push(formatted)
-    }
-    matches.sort((a, b) => {
-      const aExact = targets.has(normalize(a.name)) || targets.has(normalize(a.englishName)) ? 0 : 1
-      const bExact = targets.has(normalize(b.name)) || targets.has(normalize(b.englishName)) ? 0 : 1
-      return aExact - bExact
-    })
-    const top = matches.slice(0, 20)
-    if (!top.length) return error(404, '公司註冊處查無此存續公司，請人工核實')
-    return send(200, { ...top[0], queryBy: 'name', matches: top })
+    const result = await lookupHkCompany({ body, fallbackBrn: item?.registration_no, fallbackName: item?.name, fallbackNameEn: item?.name_en })
+    return result.error ? error(result.status, result.error) : send(200, result.data)
   }
   if (path === '/api/rules' && method === 'GET') return send(200, rules())
   if (path === '/api/rules' && method === 'POST' || /^\/api\/rules\/[^/]+$/.test(path) && method === 'PATCH') {

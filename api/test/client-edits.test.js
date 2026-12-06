@@ -108,7 +108,7 @@ test('客戶修改內地公司名稱不能用繁體字', async () => {
   const r = await request(`/my/companies/${state.cn}`, 'PATCH', { name: '深圳甲貿易有限公司' }, 'client')
   assert.equal(r.status, 400); assert.equal(r.body.suggestion, '深圳甲贸易有限公司')
 })
-test('客戶修改公司名稱不能留空', async () => { assert.equal((await request(`/my/companies/${state.hk}`, 'PATCH', { name: '  ' }, 'client')).status, 400) })
+test('客戶修改內地公司名稱不能留空', async () => { assert.equal((await request(`/my/companies/${state.cn}`, 'PATCH', { name: '  ' }, 'client')).status, 400) })
 test('客戶修改香港公司英文名不能留空', async () => { assert.equal((await request(`/my/companies/${state.hk}`, 'PATCH', { nameEn: '' }, 'client')).status, 400) })
 test('客戶修改英文名不能用中文', async () => { assert.equal((await request(`/my/companies/${state.hk}`, 'PATCH', { nameEn: '甲公司' }, 'client')).status, 400) })
 test('內地公司不能填英文名稱', async () => { assert.equal((await request(`/my/companies/${state.cn}`, 'PATCH', { nameEn: 'Jia' }, 'client')).status, 400) })
