@@ -249,15 +249,15 @@ class AppUpdate {
     final force = target.forceUpdate && target.minVersionName.isNotEmpty && compareVersion(current, target.minVersionName) < 0;
     final hasNew = compareVersion(current, target.versionName) < 0;
     if (!force && !hasNew) return;
-    if ((asked && !force) || AppNav.currentPath() != page || !context.mounted) return;
+    if ((!force && (asked || AppNav.currentPath() != page)) || !context.mounted) return;
     asked = true;
     final title = '有新版本 ${target.versionName}';
     if (force) {
       final msg = '${target.notes.isNotEmpty ? '${target.notes}\n' : ''}這個版本已停止使用，請先更新。';
       for (;;) {
         if (!context.mounted) return;
-        await notice(context, title: title, msg: msg, ok: '前往下載', locked: true);
-        if (!context.mounted || !await _stillOn(context, page)) return;
+        await notice(context, title: title, msg: msg, ok: '前往下載', locked: true, root: true);
+        if (!context.mounted) return;
         await platform.openStore(target.url);
       }
     }
@@ -308,13 +308,13 @@ class AppUpdate {
     final target = latest;
     if (target == null || target.versionCode <= current) return removeDownloads();
     final force = mustUpdate(current, target);
-    // 讀版本期間用戶已轉到別頁：不在看不見的頁面彈提示，下次回來再問
-    if ((asked && !force) || AppNav.currentPath() != page || !context.mounted) return;
+    // 讀版本期間用戶已轉到別頁：一般更新不在看不見的頁面彈提示；強制更新直接全畫面攔截
+    if ((!force && (asked || AppNav.currentPath() != page)) || !context.mounted) return;
     asked = true;
     final title = '有新版本 ${target.versionName}';
     if (force) {
-      await notice(context, title: title, msg: forceMessage(target), ok: '立即更新', locked: true);
-      if (!context.mounted || !await _stillOn(context, page)) return;
+      await notice(context, title: title, msg: forceMessage(target), ok: '立即更新', locked: true, root: true);
+      if (!context.mounted) return;
     } else if (await ask(context, title: title, msg: target.notes, ok: '立即更新', cancel: '稍後') != 'confirm') {
       return;
     }
@@ -329,16 +329,10 @@ class AppUpdate {
         final msg = e is UpdateFailure ? e.message : '更新失敗，請到下載頁下載新版本';
         if (!context.mounted) return;
         if (!force) return showToast(context, msg, duration: const Duration(milliseconds: 3000));
-        await notice(context, title: '更新失敗', msg: msg, ok: '再試一次', locked: true);
-        if (!context.mounted || !await _stillOn(context, page)) return;
+        await notice(context, title: '更新失敗', msg: msg, ok: '再試一次', locked: true, root: true);
+        if (!context.mounted) return;
       }
     }
-  }
-
-  // 鎖定提示框被返回鍵關掉而頁面已離開（現有 App 這時提示框跟頁面一起消失，不會下載）：停下，不再繼續
-  Future<bool> _stillOn(BuildContext context, String page) async {
-    await WidgetsBinding.instance.endOfFrame;
-    return context.mounted && AppNav.currentPath() == page;
   }
 
   Future<String> _download(BuildContext context, AppVersion target) async {

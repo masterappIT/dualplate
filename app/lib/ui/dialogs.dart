@@ -157,24 +157,25 @@ class _AreaObserver extends NavigatorObserver {
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => area._count(route, -1);
 }
 
-// 彈窗開在哪個導航器：最近的彈窗區；沒有就是最上層（蓋整個畫面）
-NavigatorState _host(BuildContext context) => DialogArea._of(context)?._nav.currentState ?? Navigator.of(context, rootNavigator: true);
+// 彈窗開在哪個導航器：預設最近的彈窗區；root=true 或沒有彈窗區時開在最上層（蓋整個畫面含底部分頁列）
+NavigatorState _host(BuildContext context, {bool root = false}) =>
+    root ? Navigator.of(context, rootNavigator: true) : (DialogArea._of(context)?._nav.currentState ?? Navigator.of(context, rootNavigator: true));
 
 // 確認框 -------------------------------------------------------------------------------------------
 
 Future<String> ask(BuildContext context, {required String title, String msg = '', String ok = '確認', String cancel = '取消', bool danger = false}) =>
     _messageBox<String>(context, title: title, msg: msg, buttons: [(cancel, _BtnType.info, 'cancel'), (ok, danger ? _BtnType.error : _BtnType.primary, 'confirm')], dismissValue: 'modal', dismissible: true);
 
-// locked：只能按確認鍵（例如必須更新），點框外、返回鍵（iOS 右滑）都關不了
-Future<void> notice(BuildContext context, {required String title, String msg = '', String ok = '知道了', bool locked = false}) =>
-    _messageBox<void>(context, title: title, msg: msg, buttons: [(ok, _BtnType.primary, null)], dismissValue: null, dismissible: !locked);
+// locked：只能按確認鍵（例如必須更新），點框外、返回鍵（iOS 右滑）都關不了；root=true 蓋住整個畫面（含底部分頁列）
+Future<void> notice(BuildContext context, {required String title, String msg = '', String ok = '知道了', bool locked = false, bool root = false}) =>
+    _messageBox<void>(context, title: title, msg: msg, buttons: [(ok, _BtnType.primary, null)], dismissValue: null, dismissible: !locked, root: root);
 
 enum _BtnType { primary, info, error }
 
 const _lockedRoute = 'locked-notice';
 
-Future<T> _messageBox<T>(BuildContext context, {required String title, required String msg, required List<(String, _BtnType, T)> buttons, required T dismissValue, required bool dismissible}) async {
-  final result = await _host(context).push<T>(PageRouteBuilder<T>(
+Future<T> _messageBox<T>(BuildContext context, {required String title, required String msg, required List<(String, _BtnType, T)> buttons, required T dismissValue, required bool dismissible, bool root = false}) async {
+  final result = await _host(context, root: root).push<T>(PageRouteBuilder<T>(
     settings: RouteSettings(name: dismissible ? null : _lockedRoute),
     opaque: false,
     barrierDismissible: dismissible,

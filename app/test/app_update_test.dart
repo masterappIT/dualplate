@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:dualplate/business/app_update.dart';
 import 'package:dualplate/core/api.dart';
+import 'package:dualplate/ui/dialogs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,12 +15,18 @@ class FakePlatform extends UpdatePlatform {
   FakePlatform(this.dir);
   final String dir;
   int installed = 5;
+  String installedName = '';
   ({String? name, int? code, String? own})? info = (name: 'com.masterappinc.dualplate', code: 7, own: 'com.masterappinc.dualplate');
   bool downloadFails = false, installOk = true;
   final downloads = <String>[];
   final installs = <String>[];
+  final openedStores = <String>[];
   @override
   Future<int> installedVersion() async => installed;
+  @override
+  Future<String> installedVersionName() async => installedName;
+  @override
+  Future<void> openStore(String url) async => openedStores.add(url);
   @override
   Future<String> downloadDir() async => dir;
   @override
@@ -328,6 +335,65 @@ void main() {
       expect(fetches, 1);
       await tester.tap(find.text('稍後'));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('iOS 強制更新開在最上層導航器，蓋住底部分頁列不可點擊', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      platform.installedName = '1.1.5';
+      served = {
+        'versionName': '1.1.6',
+        'minVersionName': '1.1.6',
+        'forceUpdate': true,
+        'notes': 'UI 優化',
+        'url': 'https://apps.apple.com/app/id6830245100',
+      };
+      late BuildContext pageCtx;
+      var tabTapped = false;
+      await tester.pumpWidget(WidgetsApp(
+        color: const Color(0xFFFFFFFF),
+        builder: (context, _) => Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (context, _, _) {
+          return Column(children: [
+            Expanded(child: DialogArea(child: Builder(builder: (ctx) {
+              pageCtx = ctx;
+              return const SizedBox.expand();
+            }))),
+            GestureDetector(
+              onTap: () => tabTapped = true,
+              child: const SizedBox(height: 56, child: Center(child: Text('我的牌照'))),
+            ),
+          ]);
+        })),
+      ));
+      update.check(pageCtx);
+      await settle(tester);
+      expect(find.text('有新版本 1.1.6'), findsOneWidget);
+      await tester.tap(find.text('我的牌照'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(tabTapped, isFalse);
+      expect(find.text('有新版本 1.1.6'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('iOS 強制更新在讀取版本期間切換分頁仍會全畫面攔截', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      platform.installedName = '1.1.5';
+      var path = '/index';
+      AppNav.currentPath = () => path;
+      Api.client = MockClient((r) async {
+        path = '/vehicles';
+        return http.Response.bytes(utf8.encode(jsonEncode({
+          'versionName': '1.1.6',
+          'minVersionName': '1.1.6',
+          'forceUpdate': true,
+          'notes': 'UI 優化',
+          'url': 'https://apps.apple.com/app/id6830245100',
+        })), 200);
+      });
+      final ctx = await page(tester);
+      update.check(ctx);
+      await settle(tester);
+      expect(find.text('有新版本 1.1.6'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
     });
   });
 }
