@@ -273,6 +273,209 @@ class _WotButtonState extends State<_WotButton> {
   }
 }
 
+// 版本更新專屬彈窗（方案 A · 深綠標頭卡片，嚴格遵守 tokens.dart 色票與五級字號＋四層字重 w700→w600→w500→w400）。
+// force=true 時開在最上層導航器（root=true）並鎖定返回／點框外，蓋住底部分頁列與頂部導航列。
+Future<String> showUpdateDialog(
+  BuildContext context, {
+  required String versionName,
+  required String title,
+  String msg = '',
+  required String ok,
+  String? cancel,
+  bool force = false,
+}) async {
+  final dismissible = !force;
+  final result = await _host(context, root: force).push<String>(PageRouteBuilder<String>(
+    settings: RouteSettings(name: dismissible ? null : _lockedRoute),
+    opaque: false,
+    barrierDismissible: dismissible,
+    barrierColor: const Color(0x00000000),
+    transitionDuration: _duration,
+    reverseTransitionDuration: _duration,
+    pageBuilder: (context, animation, _) => PopScope(
+      canPop: dismissible,
+      child: _UpdateDialog(
+        animation: animation,
+        versionName: versionName,
+        title: title,
+        msg: msg,
+        ok: ok,
+        cancel: cancel,
+        force: force,
+        onModal: dismissible ? () => Navigator.of(context).pop('modal') : null,
+      ),
+    ),
+  ));
+  return result ?? 'modal';
+}
+
+class _UpdateDialog extends StatelessWidget {
+  const _UpdateDialog({
+    required this.animation,
+    required this.versionName,
+    required this.title,
+    required this.msg,
+    required this.ok,
+    required this.cancel,
+    required this.force,
+    this.onModal,
+  });
+  final Animation<double> animation;
+  final String versionName, title, msg, ok;
+  final String? cancel;
+  final bool force;
+  final VoidCallback? onModal;
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = animation.drive(CurveTween(curve: _ease));
+    final badgeColor = force ? C.onDeepDue : C.onDeepOk;
+    return Stack(children: [
+      Positioned.fill(
+        child: MaskNavBar(
+          animation: animation,
+          child: GestureDetector(
+            onTap: onModal,
+            child: FadeTransition(opacity: curve, child: const ColoredBox(color: _overlay)),
+          ),
+        ),
+      ),
+      Center(
+        child: FadeTransition(
+          opacity: curve,
+          child: ScaleTransition(
+            scale: Tween(begin: .88, end: 1.0).animate(curve),
+            child: Container(
+              width: 300,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: C.card,
+                borderRadius: BorderRadius.circular(R.panel),
+                boxShadow: Shadows.float,
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // 深綠證件標頭區（C.jadeDeep → C.jade）
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.jadeDeep, C.jade]),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: C.onDeep.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(R.pill)),
+                        child: Text(
+                          'v$versionName',
+                          style: ts(Fs.cap, weight: FontWeight.w600, color: C.card, height: 1.33, letterSpacing: 0.4)
+                              .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: badgeColor.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(R.pill)),
+                        child: Text(
+                          force ? '必須更新' : '建議更新',
+                          style: ts(Fs.cap, weight: FontWeight.w500, color: badgeColor, height: 1.33),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(title, style: ts(Fs.title, weight: w700, color: C.card, height: 28 / Fs.title)),
+                    const SizedBox(height: 4),
+                    Text(
+                      force ? '請更新至最新版以繼續使用' : '已有新版本可供下載',
+                      style: ts(Fs.cap, weight: FontWeight.w400, color: C.onDeep2, height: 1.5),
+                    ),
+                  ]),
+                ),
+                // 白色內容與按鈕區
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (msg.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                        decoration: BoxDecoration(
+                          color: force ? C.warnBg : C.paper,
+                          borderRadius: BorderRadius.circular(R.card),
+                          border: Border.all(color: force ? C.warnBorder : C.rule),
+                        ),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('更新內容', style: ts(Fs.cap, weight: FontWeight.w500, color: force ? C.due : C.ink2, height: 1.5)),
+                          const SizedBox(height: 4),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 200),
+                            child: SingleChildScrollView(
+                              child: Text(msg, style: ts(Fs.meta, weight: FontWeight.w400, color: C.ink, height: 20 / Fs.meta)),
+                            ),
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    _UpdateActionButton(
+                      text: ok,
+                      primary: true,
+                      onTap: () => Navigator.of(context).pop('confirm'),
+                    ),
+                    if (cancel != null && cancel!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      _UpdateActionButton(
+                        text: cancel!,
+                        primary: false,
+                        onTap: () => Navigator.of(context).pop('cancel'),
+                      ),
+                    ],
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _UpdateActionButton extends StatefulWidget {
+  const _UpdateActionButton({required this.text, required this.primary, required this.onTap});
+  final String text;
+  final bool primary;
+  final VoidCallback onTap;
+  @override
+  State<_UpdateActionButton> createState() => _UpdateActionButtonState();
+}
+
+class _UpdateActionButtonState extends State<_UpdateActionButton> {
+  bool down = false;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTapDown: (_) => setState(() => down = true),
+        onTapUp: (_) => setState(() => down = false),
+        onTapCancel: () => setState(() => down = false),
+        onTap: widget.onTap,
+        child: Container(
+          height: widget.primary ? H.secondary : H.chip,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: widget.primary ? C.jade : (down ? C.paper : const Color(0x00000000)),
+            borderRadius: BorderRadius.circular(R.card),
+          ),
+          foregroundDecoration: widget.primary
+              ? BoxDecoration(color: Color.fromRGBO(0, 0, 0, down ? .15 : 0), borderRadius: BorderRadius.circular(R.card))
+              : null,
+          child: Text(
+            widget.text,
+            softWrap: false,
+            style: widget.primary
+                ? ts(Fs.body, weight: FontWeight.w600, color: C.card, height: 1)
+                : ts(Fs.meta, weight: FontWeight.w400, color: C.ink3, height: 1),
+          ),
+        ),
+      );
+}
+
 // 底部選單（.choice-sheet）-------------------------------------------------------------------------
 
 class ChoiceItem {

@@ -256,12 +256,12 @@ class AppUpdate {
       final msg = '${target.notes.isNotEmpty ? '${target.notes}\n' : ''}這個版本已停止使用，請先更新。';
       for (;;) {
         if (!context.mounted) return;
-        await notice(context, title: title, msg: msg, ok: '前往下載', locked: true, root: true);
+        await showUpdateDialog(context, versionName: target.versionName, title: title, msg: msg, ok: '前往下載', force: true);
         if (!context.mounted) return;
         await platform.openStore(target.url);
       }
     }
-    if (await ask(context, title: title, msg: target.notes, ok: '前往下載', cancel: '稍後') == 'confirm') {
+    if (await showUpdateDialog(context, versionName: target.versionName, title: title, msg: target.notes, ok: '前往下載', cancel: '稍後', force: false) == 'confirm') {
       await platform.openStore(target.url);
     }
   }
@@ -313,9 +313,9 @@ class AppUpdate {
     asked = true;
     final title = '有新版本 ${target.versionName}';
     if (force) {
-      await notice(context, title: title, msg: forceMessage(target), ok: '立即更新', locked: true, root: true);
+      await showUpdateDialog(context, versionName: target.versionName, title: title, msg: forceMessage(target), ok: '立即更新', force: true);
       if (!context.mounted) return;
-    } else if (await ask(context, title: title, msg: target.notes, ok: '立即更新', cancel: '稍後') != 'confirm') {
+    } else if (await showUpdateDialog(context, versionName: target.versionName, title: title, msg: target.notes, ok: '立即更新', cancel: '稍後', force: false) != 'confirm') {
       return;
     }
     // 必須更新時失敗了只能再試；一般更新失敗就提示，下次打開 App 再問

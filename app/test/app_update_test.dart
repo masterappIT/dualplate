@@ -367,6 +367,9 @@ void main() {
       update.check(pageCtx);
       await settle(tester);
       expect(find.text('有新版本 1.1.6'), findsOneWidget);
+      expect(find.text('v1.1.6'), findsOneWidget);
+      expect(find.text('必須更新'), findsOneWidget);
+      expect(find.text('更新內容'), findsOneWidget);
       await tester.tap(find.text('我的牌照'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(tabTapped, isFalse);
