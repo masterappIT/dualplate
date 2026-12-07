@@ -23,6 +23,11 @@
         <template v-if="nextStep"><text class="line-title">{{ nextStep.title }}</text><text class="line-sub">{{ nextStep.sub }}</text><button class="primary next-button" :disabled="nextBusy" @click="runNext">{{ nextStep.label }}</button></template>
         <template v-else><text class="line-title">{{ forMode('目前不用你做甚麼','目前沒有快到期的事項') }}</text><text class="line-sub">{{ forMode('已委託代辦的事項會由顧問按時跟進；有需要時會出現在這裏。','到期前會在這裏提醒你。') }}</text></template>
       </view>
+      <!-- 這個牌照正在辦理中的工單直接浮在上方，讓客戶一眼看到進度 -->
+      <view v-for="r in activeRequests" :key="'act-'+r.id" class="list-card active-req-card" @click="openRequest(r.id)">
+        <view class="row"><text class="list-title grow">{{ r.title }}</text><text class="pill" :class="requestTone(r.status)">{{ r.status }}</text></view>
+        <view class="row active-req-sub"><text class="list-sub grow">{{ forMode('顧問代辦中','我們代辦中') }} · {{ clientStage(r.stage) }}</text><text class="chev">›</text></view>
+      </view>
       <button v-if="summary.id" class="btn-line change-button" @click="askChanges">有變動？</button>
 
       <!-- 分組折疊：按使用頻率排，平時收起，標題列顯示摘要 -->
@@ -32,7 +37,7 @@
       <view v-if="open.deadlines" class="fold-body">
         <view class="card list">
           <view v-for="(item,index) in shownDeadlines" :key="index" class="line">
-            <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="showSelfTag(item)" class="who">{{ selfHandled }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text><text v-if="deadlineSub(item)" class="line-sub">{{ deadlineSub(item) }}</text><text v-if="canEntrust(item)" class="link entrust" @click.stop="startEntrust(item)">委託我們辦 ›</text></view>
+            <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="item.inProgress" class="pill blue pending-tag" @click.stop="openProgress(item)">{{ progressText(item) }}</text><text v-else-if="showSelfTag(item)" class="who">{{ selfHandled }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text><text v-if="deadlineSub(item)" class="line-sub">{{ deadlineSub(item) }}</text><text v-if="!item.inProgress && canEntrust(item)" class="link entrust" @click.stop="startEntrust(item)">委託我們辦 ›</text></view>
             <picker v-if="item.editable" mode="date" :value="item.dueOn" @change="saveDate(item,$event.detail.value)"><view class="date-edit"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">修改</text></view></picker>
             <view v-else-if="item.markable" class="date-edit" @click="markDone(item)"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">已辦好</text></view>
             <view v-else class="date-edit"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link date-spacer" aria-hidden="true">已辦好</text></view>
@@ -304,6 +309,9 @@ const mainlandChecks=id=>(docs.value[id]?.checks||[]).filter(c=>c.code==='vin_mi
 // 通行證與備案在「車輛與證件」填，不重複列在「還沒有填日期」
 const undatedList=computed(()=>(summary.value.undated||[]).filter(item=>!(item.ownerType==='plate'&&vehiclePermits.value.some(permit=>permit.code===item.code))))
 const shownDeadlines=computed(()=>allDeadlines.value?deadlineList.value:deadlineList.value.slice(0,5))
+const activeRequests=computed(()=>(summary.value.requests||[]).filter(r=>!['已完成','已取消'].includes(r.status)))
+function progressText(item){const p=item.inProgress;if(!p)return '';const prefix=forMode('顧問代辦中','我們代辦中');if(p.kind==='work_order'){const detail=p.status==='需要你提供資料'?'等你補件':clientStage(p.stage);return detail?`${prefix} · ${detail}`:prefix}return p.note?`${prefix} · ${p.note}`:prefix}
+function openProgress(item){if(item.inProgress?.kind==='work_order')openRequest(item.inProgress.requestId)}
 function deadlineSub(item){return [item.ownerType==='plate'?'':item.ownerLabel,detailText(item.detail)].filter(Boolean).join(' · ')}
 const boundVehicles=computed(()=>vehicles.value.filter(v=>v.id===plates.value[0]?.vehicle_id))
 const todayIso=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}

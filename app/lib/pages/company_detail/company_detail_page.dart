@@ -245,6 +245,17 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
     final detailText = code == 'hk_nar1'
         ? '${truthy(d['detail']) ? '${jsString(d['detail'])} · ' : ''}依成立日期自動推算'
         : (truthy(d['detail']) ? jsString(d['detail']) : '');
+    final prog = d['inProgress'] is Map ? d['inProgress'] as Map : null;
+    final progPrefix = forMode('顧問代辦中', '我們代辦中');
+    final progLabel = prog == null
+        ? ''
+        : prog['kind'] == 'work_order'
+            ? (() {
+                final detail = prog['status'] == '需要你提供資料' ? '等你補件' : clientStage(prog['stage']);
+                return detail.isNotEmpty ? '$progPrefix · $detail' : progPrefix;
+              })()
+            : progPrefix;
+    final progNote = prog != null && prog['kind'] == 'light' && truthy(prog['note']) ? jsString(prog['note']) : '';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: isLast ? null : const BoxDecoration(border: Border(bottom: BorderSide(color: C.rule))),
@@ -253,8 +264,16 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(jsString(d['name']), style: ts(Fs.h, weight: w700, height: 1.4)),
-              if (showSelfTag(d)) const Who(selfHandled),
+              if (progLabel.isNotEmpty)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: prog?['kind'] == 'work_order' && truthy(prog?['requestId']) ? () => context.push('/request-detail?id=${Uri.encodeQueryComponent(jsString(prog!['requestId']))}') : null,
+                  child: Pill(progLabel, tone: Tone.blue),
+                )
+              else if (showSelfTag(d))
+                const Who(selfHandled),
             ]),
+            if (progNote.isNotEmpty) Subtle(progNote),
             if (detailText.isNotEmpty) Subtle(detailText),
             if (isPending(d['ownerType'], d['ownerId'], 'date:$code'))
               const Padding(padding: EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Pill('已修改，待核對', tone: Tone.amber))),

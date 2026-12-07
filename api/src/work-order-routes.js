@@ -4,6 +4,7 @@ import { notify } from './client-portal.js'
 import { passwordProblem } from './security.js'
 import { checkRequestFees, recordRequestFees, expectedFees } from './fees.js'
 import { priceSuggestion, staffCloseFee } from './pricing.js'
+import { parseLinkedItems, clearProgress } from './deadline-progress.js'
 
 const statuses = ['待開始', '進行中', '待客戶提供', '已完成', '已取消']
 const taskStatuses = ['待辦', '進行中', '已完成', '不適用']
@@ -45,8 +46,8 @@ function taskDays(steps) { return steps.reduce((total, step) => total + (Number.
 // 工單狀態改變時通知客戶（每張工單每種狀態只通知一次）
 const customerWords = { '進行中': '辦理中', '待客戶提供': '需要你提供資料', '已完成': '已完成', '已取消': '已取消' }
 function notifyStatus(requestId, status) {
-  const request = db.prepare('SELECT r.id,r.title,r.customer_id,c.tenant_id FROM requests r JOIN customers c ON c.id=r.customer_id WHERE r.id=?').get(requestId)
-  if (!request || !customerWords[status]) return
+  const request = db.prepare('SELECT r.id,r.title,r.customer_id,c.tenant_id,c.is_self FROM requests r JOIN customers c ON c.id=r.customer_id WHERE r.id=?').get(requestId)
+  if (!request || request.is_self || !customerWords[status]) return
   // 需要客戶提供資料時按步驟去重：同一工單第二個客戶步驟也會再通知
   const step = status === '待客戶提供' ? db.prepare("SELECT id,title FROM tasks WHERE request_id=? AND owner='client' AND status NOT IN ('已完成','不適用') ORDER BY sort,rowid LIMIT 1").get(requestId) : null
   notify({ tenantId: request.tenant_id, customerId: request.customer_id, kind: 'request', title: `${request.title}：${customerWords[status]}`, body: status === '待客戶提供' ? `${step ? step.title + '。' : ''}請查看需要提供的資料並上傳。` : '', link: `/pages/request-detail/request-detail?id=${request.id}`, dedupeKey: `request:${request.id}:${status}${step ? ':' + step.id : ''}` })
@@ -60,12 +61,34 @@ function updateRequestStatus(requestId) {
   return status
 }
 function ensureScope(user, request) { return request && request.customer_id && customerFor(user.tenant_id, request.customer_id) ? request : null }
-function ownerBelongsToRequest(tenant, request, ownerType, ownerId) {
-  if (ownerType === 'plate') return db.prepare('SELECT p.id FROM plate_assets p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND p.customer_id=? AND c.tenant_id=?').get(ownerId, request.customer_id, tenant)
-  if (ownerType === 'vehicle') return db.prepare('SELECT v.id FROM vehicles v JOIN customers c ON c.id=v.customer_id WHERE v.id=? AND v.customer_id=? AND c.tenant_id=?').get(ownerId, request.customer_id, tenant)
-  if (ownerType === 'company') return db.prepare('SELECT co.id FROM companies co WHERE co.id=? AND co.customer_id=? AND co.tenant_id=?').get(ownerId, request.customer_id, tenant)
-  if (ownerType === 'driver') return db.prepare('SELECT id FROM drivers WHERE id=? AND customer_id=? AND tenant_id=?').get(ownerId, request.customer_id, tenant)
+function ownerBelongsToCustomer(tenant, customerId, ownerType, ownerId) {
+  if (ownerType === 'plate') return db.prepare('SELECT p.id FROM plate_assets p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND p.customer_id=? AND c.tenant_id=?').get(ownerId, customerId, tenant)
+  if (ownerType === 'vehicle') return db.prepare('SELECT v.id FROM vehicles v JOIN customers c ON c.id=v.customer_id WHERE v.id=? AND v.customer_id=? AND c.tenant_id=?').get(ownerId, customerId, tenant)
+  if (ownerType === 'company') return db.prepare('SELECT co.id FROM companies co WHERE co.id=? AND co.customer_id=? AND co.tenant_id=?').get(ownerId, customerId, tenant)
+  if (ownerType === 'driver') return db.prepare('SELECT id FROM drivers WHERE id=? AND customer_id=? AND tenant_id=?').get(ownerId, customerId, tenant)
   return null
+}
+function ownerBelongsToRequest(tenant, request, ownerType, ownerId) {
+  return ownerBelongsToCustomer(tenant, request.customer_id, ownerType, ownerId)
+}
+function parseRequestLinkedItems(tenant, customerId, value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value) || value.length > 20) return null
+  const out = [], seen = new Set()
+  for (const entry of value) {
+    if (!isObject(entry) || !['plate', 'vehicle', 'company', 'driver'].includes(entry.ownerType) || typeof entry.ownerId !== 'string' || !entry.ownerId.trim() || typeof entry.code !== 'string' || !entry.code.trim() || entry.code.trim().length > 64) return null
+    if (!ownerBelongsToCustomer(tenant, customerId, entry.ownerType, entry.ownerId.trim())) return null
+    const key = `${entry.ownerType}:${entry.ownerId.trim()}:${entry.code.trim()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ ownerType: entry.ownerType, ownerId: entry.ownerId.trim(), code: entry.code.trim() })
+  }
+  return out
+}
+function customerPhoneFor(customerId) {
+  const userPhone = db.prepare("SELECT phone FROM users WHERE customer_id=? AND role='customer' AND active=1 AND phone IS NOT NULL AND TRIM(phone)<>'' ORDER BY last_login_at DESC, id LIMIT 1").get(customerId)?.phone
+  if (userPhone) return userPhone
+  return db.prepare("SELECT phone FROM customers WHERE id=? AND phone IS NOT NULL AND TRIM(phone)<>''").get(customerId)?.phone || ''
 }
 function updateTrackedItems(tenant, request, updates, actorId) {
   if (updates === undefined) return 0
@@ -74,7 +97,10 @@ function updateTrackedItems(tenant, request, updates, actorId) {
     if (!isObject(update) || !['plate', 'vehicle', 'company', 'driver'].includes(update.ownerType) || typeof update.ownerId !== 'string' || typeof update.code !== 'string' || !update.code.trim() || !validDate(update.expiresOn)) return null
     if (!ownerBelongsToRequest(tenant, request, update.ownerType, update.ownerId)) return null
   }
-  for (const update of updates) db.prepare('INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,notes,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code) DO UPDATE SET tenant_id=excluded.tenant_id,expires_on=excluded.expires_on,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(tenant, update.ownerType, update.ownerId, update.code.trim(), update.expiresOn, clean(update.notes, 500), actorId, now())
+  for (const update of updates) {
+    db.prepare('INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,notes,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code) DO UPDATE SET tenant_id=excluded.tenant_id,expires_on=excluded.expires_on,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(tenant, update.ownerType, update.ownerId, update.code.trim(), update.expiresOn, clean(update.notes, 500), actorId, now())
+    clearProgress({ tenantId: tenant, ownerType: update.ownerType, ownerId: update.ownerId, code: update.code.trim() })
+  }
   return updates.length
 }
 function seedLegacyTemplate(tenant, serviceCode, route) {
@@ -196,6 +222,9 @@ export async function workOrderRoutes(req, res, url, user, h) {
     if (!catalogService && body.serviceCode !== 'custom') return fail(res, 400, '業務類型與路線不相符'), true
     const assigneeId = body.assigneeId || user.id; if (!staffUser(tenant, assigneeId)) return fail(res, 400, '負責員工不存在或已停用'), true
     if (body.priority !== undefined && !['normal', 'urgent'].includes(body.priority)) return fail(res, 400, '優先度無效'), true
+    if (body.startNow !== undefined && typeof body.startNow !== 'boolean') return fail(res, 400, '立即開始欄位無效'), true
+    const linkedItems = parseRequestLinkedItems(tenant, customer.id, body.linkedItems)
+    if (linkedItems === null) return fail(res, 400, '關聯到期項目無效'), true
     const quote = body.quoteId === undefined || body.quoteId === null ? null : db.prepare("SELECT * FROM quotes WHERE id=? AND tenant_id=? AND customer_id=?").get(String(body.quoteId), tenant, customer.id)
     if (body.quoteId !== undefined && body.quoteId !== null && (!quote || quote.status !== '已接受' || quote.request_id)) return fail(res, 400, '報價不存在、未接受或已開過工單'), true
     const template = body.templateId ? templateFor(tenant, body.templateId, true) : currentTemplate(tenant, body.serviceCode, body.route); if (!template || template.service_code !== body.serviceCode || template.route !== body.route) return fail(res, 400, '業務範本不存在或已停用'), true
@@ -204,8 +233,12 @@ export async function workOrderRoutes(req, res, url, user, h) {
     if (!validDate(dueOn)) return fail(res, 400, '截止日期無效'), true
     if (body.vehicleId !== undefined && body.vehicleId !== null && (!db.prepare('SELECT id FROM vehicles WHERE id=? AND customer_id=? AND route=?').get(body.vehicleId, customer.id, body.route))) return fail(res, 400, '車輛與客戶或路線不相符'), true
     if (body.plateAssetId !== undefined && body.plateAssetId !== null && (!db.prepare('SELECT id FROM plate_assets WHERE id=? AND customer_id=? AND route=?').get(body.plateAssetId, customer.id, body.route))) return fail(res, 400, '牌照與客戶或路線不相符'), true
-    const requestId = id(), initialStatus = steps[0]?.owner === 'client' ? '待客戶提供' : '待開始'; db.prepare('INSERT INTO requests(id,customer_id,vehicle_id,plate_asset_id,service_code,route,title,description,status,stage,assignee_id,created_at,updated_at,due_on,template_id,priority) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(requestId, customer.id, body.vehicleId || null, body.plateAssetId || null, body.serviceCode, body.route, clean(body.title || service.name, 160), clean(body.description, 4000), initialStatus, steps[0]?.title || service.name, assigneeId, now(), now(), dueOn, template.id, body.priority || 'normal')
+    const requestId = id(), initialStatus = steps[0]?.owner === 'client' ? '待客戶提供' : body.startNow ? '進行中' : '待開始'
+    db.prepare('INSERT INTO requests(id,customer_id,vehicle_id,plate_asset_id,service_code,route,title,description,status,stage,assignee_id,created_at,updated_at,due_on,template_id,priority,linked_items_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(requestId, customer.id, body.vehicleId || null, body.plateAssetId || null, body.serviceCode, body.route, clean(body.title || service.name, 160), clean(body.description, 4000), initialStatus, steps[0]?.title || service.name, assigneeId, now(), now(), dueOn, template.id, body.priority || 'normal', linkedItems.length ? JSON.stringify(linkedItems) : null)
     createTasks(requestId, steps, user.id)
+    if (initialStatus === '進行中') db.prepare("UPDATE tasks SET status='進行中' WHERE id=(SELECT id FROM tasks WHERE request_id=? ORDER BY sort,rowid LIMIT 1)").run(requestId)
+    for (const entry of linkedItems) clearProgress({ tenantId: tenant, ownerType: entry.ownerType, ownerId: entry.ownerId, code: entry.code })
+    if (initialStatus === '進行中' || initialStatus === '待客戶提供') notifyStatus(requestId, initialStatus)
     // 由已接受的報價開單：連結報價，結案時帶入預計收費
     if (quote) db.prepare('UPDATE quotes SET request_id=?, updated_at=? WHERE id=?').run(requestId, now(), quote.id)
     return json(res, 201, requestFor(tenant, requestId)), true
@@ -215,7 +248,8 @@ export async function workOrderRoutes(req, res, url, user, h) {
     updateRequestStatus(request.id)
     const template = request.template_id ? templateFor(tenant, request.template_id) : null
     const plateAsset = request.plate_asset_id ? db.prepare('SELECT id, mainland_plate, local_plate, card_number, route FROM plate_assets WHERE id=?').get(request.plate_asset_id) || null : null
-    return json(res, 200, { ...requestFor(tenant, request.id), plateAsset, ...(user.role === 'admin' ? feeHints(tenant, request) : {}), tasks: db.prepare('SELECT * FROM tasks WHERE request_id=? ORDER BY sort,rowid').all(request.id).map(stepPayload), activities: db.prepare('SELECT a.*,u.name actor_name FROM activities a LEFT JOIN users u ON u.id=a.actor_id WHERE a.request_id=? ORDER BY a.created_at DESC').all(request.id), template: template ? templatePayload(template) : null, plan: (service => service ? planFor(service, request.route) : null)(services.find(entry => entry.code === request.service_code)), clientTodos: db.prepare("SELECT id,title,owner,status,documents_json,sort FROM tasks WHERE request_id=? AND owner='client' AND status NOT IN ('已完成','不適用') ORDER BY sort,rowid").all(request.id).map(stepPayload) }), true
+    const customer = customerFor(tenant, request.customer_id)
+    return json(res, 200, { ...requestFor(tenant, request.id), linkedItems: parseLinkedItems(request.linked_items_json), customerPhone: customer?.is_self ? '' : customerPhoneFor(request.customer_id), isSelf: Boolean(customer?.is_self), plateAsset, ...(user.role === 'admin' ? feeHints(tenant, request) : {}), tasks: db.prepare('SELECT * FROM tasks WHERE request_id=? ORDER BY sort,rowid').all(request.id).map(stepPayload), activities: db.prepare('SELECT a.*,u.name actor_name FROM activities a LEFT JOIN users u ON u.id=a.actor_id WHERE a.request_id=? ORDER BY a.created_at DESC').all(request.id), template: template ? templatePayload(template) : null, plan: (service => service ? planFor(service, request.route) : null)(services.find(entry => entry.code === request.service_code)), clientTodos: db.prepare("SELECT id,title,owner,status,documents_json,sort FROM tasks WHERE request_id=? AND owner='client' AND status NOT IN ('已完成','不適用') ORDER BY sort,rowid").all(request.id).map(stepPayload) }), true
   }
   if (requestMatch && method === 'PATCH') {
     const request = ensureScope(user, requestFor(tenant, requestMatch[1])); if (!request) return fail(res, 404, '工單不存在'), true
@@ -224,6 +258,7 @@ export async function workOrderRoutes(req, res, url, user, h) {
     if (body.status !== undefined && !statuses.includes(body.status)) return fail(res, 400, '工單狀態無效'), true
     if (body.assigneeId !== undefined && !staffUser(tenant, body.assigneeId)) return fail(res, 400, '負責員工不存在或已停用'), true
     if (body.priority !== undefined && !['normal', 'urgent'].includes(body.priority)) return fail(res, 400, '優先度無效'), true
+    if (body.notifyClient !== undefined && typeof body.notifyClient !== 'boolean') return fail(res, 400, '通知客戶欄位無效'), true
     if (body.status === '已取消' && !clean(body.cancelledReason, 500)) return fail(res, 400, '取消工單必須填寫原因'), true
     if (body.status === '已完成') {
       const unfinished = db.prepare("SELECT COUNT(*) count FROM tasks WHERE request_id=? AND status NOT IN ('已完成','不適用')").get(request.id).count
@@ -236,9 +271,17 @@ export async function workOrderRoutes(req, res, url, user, h) {
       if (feeProblem) return fail(res, 400, feeProblem), true
     }
     const nextStatusValue = body.status || request.status
+    const noteText = clean(body.note, 1000)
+    const activityId = id()
     db.prepare('UPDATE requests SET status=?,stage=COALESCE(?,stage),assignee_id=COALESCE(?,assignee_id),due_on=COALESCE(?,due_on),priority=COALESCE(?,priority),completed_at=?,cancelled_reason=?,updated_at=? WHERE id=?').run(nextStatusValue, body.stage || null, body.assigneeId || null, body.dueOn || null, body.priority || null, nextStatusValue === '已完成' ? now() : null, nextStatusValue === '已取消' ? clean(body.cancelledReason, 500) : null, now(), request.id)
-    db.prepare('INSERT INTO activities VALUES (?,?,?,?,?,?)').run(id(), request.id, user.id, 'status', `${nextStatusValue}${body.note ? ` · ${clean(body.note, 1000)}` : ''}`, now())
+    db.prepare('INSERT INTO activities VALUES (?,?,?,?,?,?)').run(activityId, request.id, user.id, 'status', `${nextStatusValue}${noteText ? ` · ${noteText}` : ''}`, now())
     if (nextStatusValue !== request.status) notifyStatus(request.id, nextStatusValue)
+    if (body.notifyClient && noteText) {
+      const customer = customerFor(tenant, request.customer_id)
+      if (customer && !customer.is_self) {
+        notify({ tenantId: tenant, customerId: request.customer_id, kind: 'request', title: `${request.title}：進度更新`, body: noteText.slice(0, 400), link: `/pages/request-detail/request-detail?id=${request.id}`, dedupeKey: `request:${request.id}:note:${activityId}` })
+      }
+    }
     if (body.status === '已完成' && request.status !== '已完成' && !body.skipFees && body.fees) recordRequestFees(tenant, request, body.fees, user.id)
     if (body.status === '已完成' && request.status !== '已完成' && user.role !== 'admin') staffCloseFee(tenant, request, user.id)
     return json(res, 200, requestFor(tenant, request.id)), true

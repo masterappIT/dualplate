@@ -37,8 +37,10 @@
               <view class="grow">
                 <view class="item-head">
                   <text class="item-name">{{ d.name }}</text>
-                  <text v-if="showSelfTag(d)" class="who">{{ selfHandled }}</text>
+                  <text v-if="d.inProgress" class="pill blue" @click.stop="openProgress(d)">{{ progressText(d) }}</text>
+                  <text v-else-if="showSelfTag(d)" class="who">{{ selfHandled }}</text>
                 </view>
+                <text v-if="d.inProgress?.kind === 'light' && d.inProgress.note" class="subtle">{{ d.inProgress.note }}</text>
                 <text v-if="d.code === 'hk_nar1'" class="subtle">{{ d.detail ? d.detail + ' · ' : '' }}依成立日期自動推算</text>
                 <text v-else-if="d.detail" class="subtle">{{ d.detail }}</text>
                 <text v-if="isPending(d.ownerType, d.ownerId, 'date:' + d.code)" class="pill amber pending-tag">已修改，待核對</text>
@@ -108,7 +110,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { api, getUser, openPlate, selfHandled, isSelfManaged, showSelfTag, forMode } from '../../lib/api'
+import { api, getUser, openPlate, selfHandled, isSelfManaged, showSelfTag, forMode, clientStage } from '../../lib/api'
 import { useBackClose } from '../../lib/back-close'
 import { useConfirm } from '../../lib/choice'
 import PlateChip from '../../components/PlateChip.vue'
@@ -194,6 +196,8 @@ async function deleteCompany() {
   }
 }
 const plateParts = label => String(label || '').split(' · ').filter(part => part && !part.includes('待補'))
+const progressText = d => { const p = d.inProgress; if (!p) return ''; const prefix = forMode('顧問代辦中', '我們代辦中'); if (p.kind === 'work_order') { const detail = p.status === '需要你提供資料' ? '等你補件' : clientStage(p.stage); return detail ? `${prefix} · ${detail}` : prefix } return prefix }
+const openProgress = d => { if (d.inProgress?.kind === 'work_order') uni.navigateTo({ url: '/pages/request-detail/request-detail?id=' + encodeURIComponent(d.inProgress.requestId) }) }
 const filingWord = f => f.status === '已完成' ? (f.zeroFiling ? '零申報' : '已完成') : f.status === '已申報' ? '已申報' : f.status === '公司已註銷' ? '不需申報' : ['資料已收', '會計處理中'].includes(f.status) ? '辦理中' : '待交資料'
 const filingTone = f => ['已完成', '已申報'].includes(f.status) ? '' : f.status === '公司已註銷' ? 'gray' : f.status === '未開始' ? 'amber' : 'blue'
 

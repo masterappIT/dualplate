@@ -9,11 +9,15 @@
         <PlateChip v-if="headerPlate" :plate="headerPlate" :route="selected.route" /><span v-else>未指定牌照</span>
       </p>
     </div>
-    <span
-      class="badge large"
-      :class="statusBadge[selected.status] || 'blue'"
-      >{{ selected.status }}</span
-    >
+    <div class="heading-actions">
+      <Button v-if="!isSelfCustomer" size="sm" @click="copyClientNotice">複製進度給客戶</Button>
+      <Button v-if="!isSelfCustomer && whatsappUrl" size="sm" variant="text" @click="openWhatsapp">WhatsApp 傳送 ↗</Button>
+      <span
+        class="badge large"
+        :class="statusBadge[selected.status] || 'blue'"
+        >{{ selected.status }}</span
+      >
+    </div>
   </div>
   <div class="detail-grid">
     <div>
@@ -32,6 +36,7 @@
           <Field label="截止日"><DateInput v-model="editRequest.dueOn" label="截止日" /></Field>
         </div>
         <Field label="更新說明"><TextInput v-model="editRequest.note" multiline placeholder="記錄客戶配合、官方回覆或下一步安排" /></Field>
+        <label v-if="!isSelfCustomer && !['已完成', '已取消'].includes(selected.status)" class="checkbox-inline"><input v-model="editRequest.notifyClient" type="checkbox" /> <span>同時發站內通知給客戶（需填寫更新說明）</span></label>
         <Button :disabled="['已完成', '已取消'].includes(selected.status)" @click="saveProgress">儲存進度</Button>
       </section>
       <section class="panel">
@@ -57,10 +62,10 @@
             :value="task.status"
             @change="updateTask(task, $event.target.value)"
           >
-            <option>待辦</option>
-            <option>辦理中</option>
-            <option>已完成</option>
-            <option>不適用</option>
+            <option value="待辦">待辦</option>
+            <option value="進行中">辦理中</option>
+            <option value="已完成">已完成</option>
+            <option value="不適用">不適用</option>
           </select>
           <Button v-if="!['已完成', '不適用'].includes(task.status) && selected.status !== '已完成'" variant="text" size="sm" @click="task.owner === 'client' ? setOwner(task, 'us', []) : askClient(task)">{{ task.owner === 'client' ? '改由我們處理' : '請客戶提供' }}</Button>
         </div>
@@ -239,7 +244,36 @@ const {
 const staff = ref([]), completionOpen = ref(false), completionSaving = ref(false), cancelOpen = ref(false), cancelReason = ref(''), completionError = ref(''), deadlineEntries = ref([])
 const requestFees = ref(null)
 const allStepsDone = computed(() => Boolean(selected.value?.tasks?.length) && !['已完成', '已取消'].includes(selected.value.status) && selected.value.tasks.every(task => ['已完成', '不適用'].includes(task.status)))
-const isSelfCustomer = computed(() => customers.value.find(customer => customer.id === selected.value?.customer_id)?.is_self)
+const isSelfCustomer = computed(() => Boolean(selected.value?.isSelf || customers.value.find(customer => customer.id === selected.value?.customer_id)?.is_self))
+const customerStatusWord = status => ({ '待開始': '已收到', '進行中': '辦理中', '待客戶提供': '需要你提供資料', '已完成': '已完成', '已取消': '已取消' }[status] || status)
+const clientNoticeText = computed(() => {
+  const r = selected.value
+  if (!r) return ''
+  const lines = [`${customerName(r.customer_id)}你好，你的代辦事項最新進度如下：`]
+  lines.push(`事項：${r.title}${headerPlate.value ? `（${headerPlate.value}）` : ''}`)
+  lines.push(`狀態：${customerStatusWord(r.status)}${r.stage ? ` · ${r.stage}` : ''}`)
+  if (r.clientTodos?.length) {
+    const docs = r.clientTodos.flatMap(item => item.documents?.length ? item.documents : [item.title]).filter(Boolean)
+    if (docs.length) lines.push(`需要你提供：${docs.join('、')}`)
+  }
+  lines.push('可在車牌管家客戶端查看詳情或上傳文件。')
+  return lines.join('\n')
+})
+const whatsappUrl = computed(() => {
+  const digits = String(selected.value?.customerPhone || '').replace(/\D/g, '')
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(clientNoticeText.value)}` : ''
+})
+async function copyClientNotice() {
+  try {
+    await navigator.clipboard.writeText(clientNoticeText.value)
+    showSuccess('已複製進度文字，可直接貼到 WhatsApp 或微信')
+  } catch {
+    showError(new Error('無法自動複製，請確認瀏覽器剪貼簿權限'))
+  }
+}
+function openWhatsapp() {
+  if (whatsappUrl.value) window.open(whatsappUrl.value, '_blank', 'noopener')
+}
 const completionDrivers = ref({ main: '', deputies: ['', ''] }), completionDriverOptions = ref([]), completionDriverRecords = ref([]), completionDriverDates = ref({})
 const selectedCompletionDrivers = computed(() => completionDriverRecords.value.filter(driver => [completionDrivers.value.main, ...completionDrivers.value.deputies].includes(driver.id)))
 const attachments = ref([]), attachmentLoading = ref(false), attachmentError = ref(''), reviewing = ref(''), reuploadTarget = ref(null), reviewNote = ref(''), reviewError = ref(''), previewFile = ref(null), stampPlay = ref(false)

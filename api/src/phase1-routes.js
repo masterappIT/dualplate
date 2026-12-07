@@ -11,6 +11,8 @@ import { priceFor } from './pricing.js'
 import { insertFee } from './fees.js'
 import { lookupHkCompany } from './hk-lookup.js'
 import { computeDeadlines, ruleMatches, ruleScopes, ruleMethods, matchKeys, dateFields, itemGroups, defaultGroup, defaultService } from './rules.js'
+import { buildProgressLookup, clearProgress } from './deadline-progress.js'
+import { notify } from './client-portal.js'
 
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value
@@ -34,8 +36,8 @@ export async function phase1Routes(req, res, url, user, h) {
   const { json, fail, parseBody, canAccessCustomer, vehicleFor, plateFor, query, one, clean } = h
   const path = url.pathname, method = req.method, tenant = user.tenant_id
   if (path === '/api/companies/filing-setup') return false
-  if (!(/^\/api\/(company-groups|companies|tracked-items|rules|rule-completions|overview)(\/[^/]+)?$/.test(path) || path === '/api/tracked-items/bulk' || /^\/api\/companies\/[^/]+\/hk-lookup$/.test(path))) return false
-  const staffReadOnly = user.role === 'staff' && ((method === 'GET' && /^\/api\/(company-groups|companies|tracked-items|rules|overview)(\/[^/]+)?$/.test(path)) || ['/api/tracked-items', '/api/tracked-items/bulk'].includes(path) && method === 'PUT' || path === '/api/rule-completions' && ['POST', 'DELETE'].includes(method) || path === '/api/rule-completions/batch' && method === 'POST')
+  if (!(/^\/api\/(company-groups|companies|tracked-items|rules|rule-completions|overview|deadline-progress)(\/[^/]+)?$/.test(path) || path === '/api/tracked-items/bulk' || /^\/api\/companies\/[^/]+\/hk-lookup$/.test(path))) return false
+  const staffReadOnly = user.role === 'staff' && ((method === 'GET' && /^\/api\/(company-groups|companies|tracked-items|rules|overview)(\/[^/]+)?$/.test(path)) || ['/api/tracked-items', '/api/tracked-items/bulk'].includes(path) && method === 'PUT' || path === '/api/rule-completions' && ['POST', 'DELETE'].includes(method) || path === '/api/rule-completions/batch' && method === 'POST' || path === '/api/deadline-progress' && ['PUT', 'DELETE'].includes(method))
   if (user.role !== 'admin' && !staffReadOnly) { fail(res, 403, '無權限'); return true }
   const send = (status, value) => { json(res, status, value); return true }
   const error = (status, message) => { fail(res, status, message); return true }
@@ -209,6 +211,10 @@ export async function phase1Routes(req, res, url, user, h) {
     if (JSON.parse(rule.params_json).field === 'cardExpiresOn') return error(400, '此日期來自批文卡，請在批文卡修改')
     if (body.expiresOn !== '' && !date(body.expiresOn)) return error(400, '到期日期無效')
     db.prepare('INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,notes,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code) DO UPDATE SET expires_on=excluded.expires_on,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(tenant, body.ownerType, body.ownerId, body.code, body.expiresOn || null, clean(body.notes, 1000), user.id, now())
+    if (body.expiresOn && clearProgress({ tenantId: tenant, ownerType: body.ownerType, ownerId: body.ownerId, code: body.code })) {
+      const cust = item.customer_id && one('SELECT id,is_self FROM customers WHERE id=? AND tenant_id=?', item.customer_id, tenant)
+      if (cust && !cust.is_self) notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：已完成`, body: `新到期日已更新為 ${body.expiresOn}。`, link: body.ownerType === 'plate' ? `/pages/plate-detail/plate-detail?id=${body.ownerId}` : body.ownerType === 'company' ? '/pages/companies/companies' : '/pages/deadlines/deadlines', dedupeKey: `progress-done:${body.ownerType}:${body.ownerId}:${body.code}:${body.expiresOn}` })
+    }
     return send(200, one('SELECT * FROM tracked_items WHERE tenant_id=? AND owner_type=? AND owner_id=? AND code=?', tenant, body.ownerType, body.ownerId, body.code))
   }
   if (path === '/api/tracked-items/bulk' && method === 'PUT') {
@@ -224,10 +230,41 @@ export async function phase1Routes(req, res, url, user, h) {
     db.exec('BEGIN IMMEDIATE')
     try {
       const statement = db.prepare('INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,notes,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code) DO UPDATE SET expires_on=excluded.expires_on,updated_by=excluded.updated_by,updated_at=excluded.updated_at')
-      for (const ownerId of ids) statement.run(tenant, isCompany ? 'company' : 'plate', ownerId, body.code, body.expiresOn, '', user.id, now())
+      for (const ownerId of ids) {
+        statement.run(tenant, isCompany ? 'company' : 'plate', ownerId, body.code, body.expiresOn, '', user.id, now())
+        clearProgress({ tenantId: tenant, ownerType: isCompany ? 'company' : 'plate', ownerId, code: body.code })
+      }
       db.exec('COMMIT')
     } catch (failure) { db.exec('ROLLBACK'); throw failure }
     return send(200, { updated: ids.length })
+  }
+  if (path === '/api/deadline-progress' && ['PUT', 'DELETE'].includes(method)) {
+    const body = await parseBody(req)
+    if (!isPlainObject(body) || !['plate', 'vehicle', 'company', 'driver'].includes(body.ownerType) || typeof body.ownerId !== 'string' || !body.ownerId.trim() || typeof body.code !== 'string' || !body.code.trim()) return error(400, '辦理對象或事項無效')
+    if (body.period !== undefined && body.period !== null && typeof body.period !== 'string') return error(400, '期數格式無效')
+    if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') return error(400, '備註格式無效')
+    const ownerType = body.ownerType, ownerId = body.ownerId.trim(), code = body.code.trim(), period = String(body.period ?? '').trim().slice(0, 32)
+    const item = owner(ownerType, ownerId)
+    if (!item) return error(404, '對象不存在')
+    if (method === 'DELETE') {
+      clearProgress({ tenantId: tenant, ownerType, ownerId, code, period })
+      return send(200, { ok: true })
+    }
+    const rule = one('SELECT * FROM rules WHERE tenant_id=? AND code=? AND scope=? AND active=1', tenant, code, ownerType)
+    if (!rule || !ruleMatches(decoded(rule), facts(ownerType, item))) return error(400, '到期規則不適用')
+    const scopeTarget = ownerType === 'vehicle' ? (() => { const plate = one('SELECT id FROM plate_assets WHERE vehicle_id=? AND customer_id=?', ownerId, item.customer_id); return plate ? ['plate', plate.id] : [ownerType, ownerId] })() : [ownerType, ownerId]
+    const handling = scopeMap(tenant).handling(scopeTarget[0], scopeTarget[1], code, item.customer_id)
+    if (!handling || handling.handler === 'client') return error(400, '客戶自理事項不可標記為代辦中')
+    const note = clean(body.note, 200), stamp = now()
+    db.prepare('INSERT INTO deadline_progress(tenant_id,owner_type,owner_id,code,period,note,started_by,started_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code,period) DO UPDATE SET note=excluded.note,started_by=excluded.started_by,updated_at=excluded.updated_at').run(tenant, ownerType, ownerId, code, period, note, user.id, stamp, stamp)
+    const cust = item.customer_id && one('SELECT id,is_self FROM customers WHERE id=? AND tenant_id=?', item.customer_id, tenant)
+    if (cust && !cust.is_self) {
+      const ownerLabel = ownerType === 'plate' ? [item.mainland_plate, item.local_plate].filter(Boolean).join(' · ') : ownerType === 'company' ? (item.name || item.name_en || '') : ownerType === 'vehicle' ? (item.plate || '') : (item.name || '')
+      const link = ownerType === 'plate' ? `/pages/plate-detail/plate-detail?id=${ownerId}` : ownerType === 'company' ? '/pages/companies/companies' : '/pages/deadlines/deadlines'
+      notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：顧問已開始辦理`, body: [ownerLabel, note || '我們正在為你處理，辦妥後會再通知你。'].filter(Boolean).join(' · '), link, dedupeKey: `progress:${ownerType}:${ownerId}:${code}:${period}` })
+    }
+    const row = one('SELECT * FROM deadline_progress WHERE tenant_id=? AND owner_type=? AND owner_id=? AND code=? AND period=?', tenant, ownerType, ownerId, code, period)
+    return send(200, { kind: 'light', ownerType, ownerId, code, period, note: row.note, startedAt: row.started_at, updatedAt: row.updated_at })
   }
   if (path === '/api/rule-completions' && ['POST','DELETE'].includes(method)) {
     const body = await parseBody(req), rule = one('SELECT * FROM rules WHERE tenant_id=? AND code=? AND method<>?', tenant, body.ruleCode, 'expiry')
@@ -236,7 +273,14 @@ export async function phase1Routes(req, res, url, user, h) {
     if (method === 'POST' && (!rule.active || !ruleMatches(decoded(rule), facts(rule.scope, item)))) return error(400, '規則不適用於此對象')
     if (rule.method === 'since_last') return error(400, '此事項請錄入最近一次日期，不用標記完成')
     if (typeof body.period !== 'string' || !(rule.method === 'after_field' ? date(body.period) : /^(\d{4}|\d{4}-(0[1-9]|1[0-2]))$/.test(body.period))) return error(400, '期數無效')
-    if (method === 'POST') db.prepare('INSERT INTO rule_completions(tenant_id,code,owner_id,period,completed_by,completed_at) VALUES (?,?,?,?,?,?) ON CONFLICT(code,owner_id,period) DO UPDATE SET completed_by=excluded.completed_by,completed_at=excluded.completed_at').run(tenant, rule.code, body.ownerId, body.period, user.id, now())
+    if (method === 'POST') {
+      db.prepare('INSERT INTO rule_completions(tenant_id,code,owner_id,period,completed_by,completed_at) VALUES (?,?,?,?,?,?) ON CONFLICT(code,owner_id,period) DO UPDATE SET completed_by=excluded.completed_by,completed_at=excluded.completed_at').run(tenant, rule.code, body.ownerId, body.period, user.id, now())
+      const cleared = clearProgress({ tenantId: tenant, ownerType: rule.scope, ownerId: body.ownerId, code: rule.code, period: body.period }) || clearProgress({ tenantId: tenant, ownerType: rule.scope, ownerId: body.ownerId, code: rule.code, period: '' })
+      if (cleared && item.customer_id) {
+        const cust = one('SELECT id,is_self FROM customers WHERE id=? AND tenant_id=?', item.customer_id, tenant)
+        if (cust && !cust.is_self) notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：已完成`, body: `${body.period} 期已辦妥。`, link: rule.scope === 'plate' ? `/pages/plate-detail/plate-detail?id=${body.ownerId}` : rule.scope === 'company' ? '/pages/companies/companies' : '/pages/deadlines/deadlines', dedupeKey: `progress-done:${rule.scope}:${body.ownerId}:${rule.code}:${body.period}` })
+      }
+    }
     else db.prepare('DELETE FROM rule_completions WHERE tenant_id=? AND code=? AND owner_id=? AND period=?').run(tenant, rule.code, body.ownerId, body.period)
     // 按次收費的事項：管理者標記辦好後提示記一筆收費（由前端確認才建立）
     // 員工看不到收費，改為自動記一筆未收，由管理者核對（與員工結案工單一致）
@@ -269,6 +313,8 @@ export async function phase1Routes(req, res, url, user, h) {
       const statement = db.prepare('INSERT INTO rule_completions(tenant_id,code,owner_id,period,completed_by,completed_at) VALUES (?,?,?,?,?,?) ON CONFLICT(code,owner_id,period) DO UPDATE SET completed_by=excluded.completed_by,completed_at=excluded.completed_at')
       for (const { rule, item, period } of checked) {
         statement.run(tenant, rule.code, item.id, period, user.id, now())
+        clearProgress({ tenantId: tenant, ownerType: rule.scope, ownerId: item.id, code: rule.code, period })
+        clearProgress({ tenantId: tenant, ownerType: rule.scope, ownerId: item.id, code: rule.code, period: '' })
         // 按次收費：與單項相同——員工自動記未收，管理者回傳建議由前端一次確認
         const price = item.customer_id ? priceFor(tenant, item.customer_id, rule.code, rule.scope === 'plate' ? item.route : '') : null
         const self = item.customer_id && one('SELECT is_self FROM customers WHERE id=?', item.customer_id)?.is_self
@@ -290,7 +336,8 @@ export async function phase1Routes(req, res, url, user, h) {
     // 司機證件未填日期時只在司機列表顯示「待錄入」，不計入今日工作（大部分司機不會三種證件都有）
     // 已結束服務的客戶不出現在今日工作（到期事項已在 deadlineOwners 排除，這裏再排除租金和報帳）
     const ended = endedCustomerIds(tenant)
-    const deadlines = [...computeDeadlines({ rules: rules(), owners, tracked, completions, scopes: scopeMap(tenant), windowDays: days }).filter(item => item.level !== 'ok' && !(item.ownerType === 'driver' && item.level === 'missing')), ...rentDeadlines, ...filingDeadlines(tenant)].filter(item => !ended.has(item.customerId))
+    const progressOf = buildProgressLookup(tenant)
+    const deadlines = [...computeDeadlines({ rules: rules(), owners, tracked, completions, scopes: scopeMap(tenant), windowDays: days }).filter(item => item.level !== 'ok' && !(item.ownerType === 'driver' && item.level === 'missing')).map(item => ({ ...item, inProgress: progressOf(item) })), ...rentDeadlines, ...filingDeadlines(tenant)].filter(item => !ended.has(item.customerId))
     // 統一排序：逾期 → 需處理 → 即將到期 → 待錄入，同級按日期；租金與報帳項目和其他到期一起排
     const rank = { overdue: 0, due: 1, upcoming: 2, missing: 3 }
     deadlines.sort((a, b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9) || String(a.dueOn || '9999').localeCompare(String(b.dueOn || '9999')))

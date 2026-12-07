@@ -512,6 +512,7 @@ async function openRequest(r) {
       status: selected.value.status,
       stage: selected.value.stage,
       note: "",
+      notifyClient: false,
       assigneeId: selected.value.assignee_id || account.value?.id,
       dueOn: selected.value.due_on || '',
     };
@@ -535,7 +536,16 @@ async function createRequestFromDeadline(item) {
   const vehicle = item.ownerType === "vehicle" ? vehicles.value.find((entry) => entry.id === item.ownerId) : plate?.vehicle_id ? vehicles.value.find((entry) => entry.id === plate.vehicle_id) : null;
   const serviceCode = item.ruleCode === "inspection" ? "inspection" : ["approval", "hk_crp", "mo_permit"].includes(item.ruleCode) ? "renewal" : ["customs_filing", "new_card_filing"].includes(item.ruleCode) ? "filing" : "other";
   if (item.ownerType === 'plate' && !plate || item.ownerType === 'vehicle' && !vehicle) return showError(new Error('到期對象不存在'));
-  newRequest.value = { customerId: item.customerId, vehicleId: vehicle?.id || '', plateAssetId: plate?.id || '', route: plate?.route || vehicle?.route || '粵港', serviceCode, title: `${item.name}代辦`, description: `由今日工作帶入；對象：${item.ownerLabel}` };
+  const linkedItems = [{ ownerType: item.ownerType, ownerId: item.ownerId, code: item.ruleCode }];
+  if (serviceCode === 'renewal' && plate) {
+    for (const other of (overviewData.value.deadlines || [])) {
+      if (other.ownerType === 'plate' && other.ownerId === plate.id && ['approval', 'hk_crp', 'mo_permit'].includes(other.ruleCode) && other.ruleCode !== item.ruleCode && ['overdue', 'due'].includes(other.level)) {
+        linkedItems.push({ ownerType: 'plate', ownerId: plate.id, code: other.ruleCode });
+      }
+    }
+  }
+  const customer = customers.value.find(entry => entry.id === item.customerId);
+  newRequest.value = { customerId: item.customerId, vehicleId: vehicle?.id || '', plateAssetId: plate?.id || '', route: plate?.route || vehicle?.route || '粵港', serviceCode, title: `${item.name}代辦`, description: `由今日工作帶入；對象：${item.ownerLabel}`, linkedItems, startNow: !customer?.is_self };
   view.value = 'new-request';
 }
 async function openVehicle(v) {
@@ -734,6 +744,8 @@ async function createRequest() {
       plateAssetId: "",
       title: "",
       description: "",
+      startNow: true,
+      linkedItems: [],
     };
     await refresh();
     await openRequest(r);

@@ -7,6 +7,7 @@ import { deadlineNotices } from './client-portal.js'
 import { services, planFor } from './catalog.js'
 import { companyGaps } from './plate-companies.js'
 import { canCancel, cancelBlock } from './request-cancel.js'
+import { buildProgressLookup } from './deadline-progress.js'
 
 // Customer-facing summaries for the client app. Customers only see their own records, never
 // internal "missing data" items, rule codes or tenant details.
@@ -16,7 +17,7 @@ const levelRank = { overdue: 0, due: 1, upcoming: 2, ok: 3 }
 const markableCodes = new Set(['inspection', 'new_card_filing', 'mo_vehicle_tax'])
 // 車輛通行文件（管理者 2026-11-04）：禁區紙、澳門通行證、海關及邊檢備案，自管、托管客戶都看得到、都可以自己填，顯示在「車輛與證件」
 const vehiclePermitCodes = ['hk_crp', 'mo_permit', 'customs_filing']
-const publicDeadline = (item, editable = false) => ({ code: item.ruleCode, editable, handledBy: item.handler === 'client' ? 'you' : 'us', name: item.name, ownerType: item.ownerType, ownerId: item.ownerId, ownerLabel: item.ownerLabel, dueOn: item.dueOn, daysLeft: item.daysLeft, level: item.level, detail: item.method === 'expiry' ? '' : item.detail, ...(markableCodes.has(item.ruleCode) && item.completable ? { markable: true, period: item.period } : {}), ...(item.ownerType === 'company' && item.handler === 'client' && item.completable ? { selfCompletable: true, period: item.period } : {}) })
+const publicDeadline = (item, editable = false, inProgress = null) => ({ code: item.ruleCode, editable, handledBy: item.handler === 'client' ? 'you' : 'us', name: item.name, ownerType: item.ownerType, ownerId: item.ownerId, ownerLabel: item.ownerLabel, dueOn: item.dueOn, daysLeft: item.daysLeft, level: item.level, detail: item.method === 'expiry' ? '' : item.detail, ...(inProgress ? { inProgress } : {}), ...(markableCodes.has(item.ruleCode) && item.completable ? { markable: true, period: item.period } : {}), ...(item.ownerType === 'company' && item.handler === 'client' && item.completable ? { selfCompletable: true, period: item.period } : {}) })
 const plateLabel = plate => `${plate.mainland_plate || '內地車牌待補'} · ${plate.local_plate || '港澳車牌待補'}`
 const companyStatus = company => company.status || '存續'
 const companyFields = item => ({ id: item.id, name: item.name, nameEn: item.name_en || '', jurisdiction: item.jurisdiction, companyType: item.jurisdiction === '香港' ? (item.company_type || '有限公司') : '', registrationNo: item.registration_no || '', companyNumber: item.company_number || '', incorporatedOn: item.incorporated_on || '', taxpayerType: item.taxpayer_type || '', status: companyStatus(item) })
@@ -71,7 +72,8 @@ export async function customerRoutes(req, res, url, user, h) {
     // 車輛通行文件不在這位客戶的事項清單上時，也照樣列出，由客戶自理
     const book = scopeMap(customer.tenant_id)
     const scopes = { handling: (type, id, code, customerId) => book.handling(type, id, code, customerId) || (vehiclePermitCodes.includes(code) ? { handler: 'client', providerName: '' } : null) }
-    return computeDeadlines({ rules, owners, tracked, completions, scopes, windowDays: 180 }).map(item => ({ ...publicDeadline(item, editable.has(item.ruleCode)), plateId: plateOf(item) || null }))
+    const progressOf = buildProgressLookup(customer.tenant_id, { customerId: customer.id })
+    return computeDeadlines({ rules, owners, tracked, completions, scopes, windowDays: 180 }).map(item => ({ ...publicDeadline(item, editable.has(item.ruleCode), progressOf(item, { forClient: true })), plateId: plateOf(item) || null }))
   }
   // Vehicle deadlines belong to the plate the vehicle is mounted on.
   const visible = list => list.filter(item => item.level !== 'missing')

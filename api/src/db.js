@@ -73,6 +73,7 @@ if (!requestColumns.includes('template_id')) db.exec('ALTER TABLE requests ADD C
 if (!requestColumns.includes('priority')) db.exec("ALTER TABLE requests ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'")
 if (!requestColumns.includes('completed_at')) db.exec('ALTER TABLE requests ADD COLUMN completed_at TEXT')
 if (!requestColumns.includes('cancelled_reason')) db.exec('ALTER TABLE requests ADD COLUMN cancelled_reason TEXT')
+if (!requestColumns.includes('linked_items_json')) db.exec('ALTER TABLE requests ADD COLUMN linked_items_json TEXT')
 db.exec('CREATE INDEX IF NOT EXISTS idx_requests_plate_asset ON requests(plate_asset_id)')
 const taskColumns = db.prepare('PRAGMA table_info(tasks)').all().map(x => x.name)
 if (!taskColumns.includes('owner')) db.exec("ALTER TABLE tasks ADD COLUMN owner TEXT NOT NULL DEFAULT 'us'")
@@ -125,6 +126,8 @@ CREATE TABLE IF NOT EXISTS companies(id TEXT PRIMARY KEY, tenant_id TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, scope TEXT NOT NULL, method TEXT NOT NULL, match_json TEXT NOT NULL DEFAULT '{}', params_json TEXT NOT NULL DEFAULT '{}', remind_days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, customer_visible INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, UNIQUE(tenant_id,code));
 CREATE TABLE IF NOT EXISTS tracked_items(tenant_id TEXT NOT NULL, owner_type TEXT NOT NULL, owner_id TEXT NOT NULL, code TEXT NOT NULL, expires_on TEXT, notes TEXT, updated_by TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(owner_type,owner_id,code));
 CREATE TABLE IF NOT EXISTS rule_completions(tenant_id TEXT NOT NULL, code TEXT NOT NULL, owner_id TEXT NOT NULL, period TEXT NOT NULL, completed_by TEXT, completed_at TEXT NOT NULL, PRIMARY KEY(code,owner_id,period));
+CREATE TABLE IF NOT EXISTS deadline_progress(tenant_id TEXT NOT NULL, owner_type TEXT NOT NULL, owner_id TEXT NOT NULL, code TEXT NOT NULL, period TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', started_by TEXT, started_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(owner_type,owner_id,code,period));
+CREATE INDEX IF NOT EXISTS idx_deadline_progress_tenant ON deadline_progress(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_company_groups_customer ON company_groups(customer_id);
 CREATE INDEX IF NOT EXISTS idx_companies_group ON companies(group_id);
 CREATE INDEX IF NOT EXISTS idx_tracked_items_tenant ON tracked_items(tenant_id);`)

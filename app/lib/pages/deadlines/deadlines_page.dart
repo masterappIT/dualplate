@@ -62,7 +62,24 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
     }
   }
 
+  String progressText(Map item) {
+    final p = item['inProgress'];
+    if (p is! Map) return '';
+    final prefix = selfManaged ? '我們代辦中' : '顧問代辦中';
+    if (p['kind'] == 'work_order') {
+      final detail = p['status'] == '需要你提供資料' ? '等你補件' : clientStage(p['stage']);
+      return detail.isNotEmpty ? '$prefix · $detail' : prefix;
+    }
+    final note = p['note'] == null ? '' : jsString(p['note']).trim();
+    return note.isNotEmpty ? '$prefix · $note' : prefix;
+  }
+
   void open(Object? item) {
+    final p = at(item, 'inProgress');
+    if (p is Map && p['kind'] == 'work_order' && truthy(p['requestId'])) {
+      context.push('/request-detail?id=${Uri.encodeQueryComponent(jsString(p['requestId']))}');
+      return;
+    }
     if (at(item, 'ownerType') == 'company') {
       context.go('/companies');
     } else if (truthy(at(item, 'plateId'))) {
@@ -89,15 +106,20 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
     );
   }
 
-  Widget _row(Map item) => DetailListCard(
+  Widget _row(Map item) {
+    final pText = progressText(item);
+    return DetailListCard(
         onTap: () => open(item),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ListTitle(item['name'] == null ? '' : jsString(item['name'])),
-              if (showSelfTag(item)) const Who(selfHandled),
+              if (pText.isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Pill(pText, tone: Tone.blue)))
+              else if (showSelfTag(item))
+                const Who(selfHandled),
               ListSub(deadlineSubline(item)),
-              if (canEntrust(item))
+              if (pText.isEmpty && canEntrust(item))
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Align(
@@ -116,4 +138,5 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
           DueDate(date: item['dueOn'] is String ? item['dueOn'] as String : '', days: item['daysLeft'] is num ? (item['daysLeft'] as num).toInt() : null, level: item['level'] is String ? item['level'] as String : ''),
         ]),
       );
+  }
 }

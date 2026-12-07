@@ -16,6 +16,7 @@ import '../plate_detail/plate_detail_widgets.dart' show Blk, Blocks, wrapBlk;
 
 const noticeKindLabel = {
   'deadline': '到期提醒',
+  'deadline_progress': '代辦進度',
   'request': '辦理進度',
   'attachment': '文件核對',
   'change_accepted': '資料核對',

@@ -12,6 +12,8 @@ import DateInput from '../components/ui/DateInput.vue'
 
 const { view, customers, services, newRequest, vehicles, plates, createRequest } = useAdminStore()
 const customerOptions = computed(() => customers.value.filter(customer => !customer.ended_on).map(customer => ({ value: customer.id, label: customer.name })))
+const isSelfSelected = computed(() => Boolean(customers.value.find(customer => customer.id === newRequest.value.customerId)?.is_self))
+watch(isSelfSelected, self => { if (self) newRequest.value.startNow = false; else if (newRequest.value.startNow === undefined) newRequest.value.startNow = true }, { immediate: true })
 const serviceOptions = computed(() => [...services.value.filter(service => service.routes.includes(newRequest.value.route)).map(service => ({ value: service.code, label: service.name })), ...(templates.value.some(item => item.active && item.route === newRequest.value.route && item.service_code === 'custom') ? [{ value: 'custom', label: '自訂業務' }] : [])])
 const vehicleOptions = computed(() => [
   { value: '', label: '新申請／不指定' },
@@ -60,6 +62,7 @@ watch(() => newRequest.value.templateId, id => { const match = templates.value.f
           <Field label="工單標題" required><TextInput v-model="newRequest.title" placeholder="例如：粵港車牌新申請" /></Field>
         </div>
         <Field label="需求說明"><TextInput v-model="newRequest.description" multiline placeholder="記錄客戶需求和目前已有的資料" /></Field>
+        <label v-if="!isSelfSelected" class="checkbox-inline"><input v-model="newRequest.startNow" type="checkbox" /> <span>建立後立即開始辦理，並發站內通知給客戶</span></label>
         <p v-if="problem" role="alert">{{ problem }}</p>
         <div class="form-actions"><Button @click="view = 'business'">取消</Button><Button variant="primary" type="submit">建立工單</Button></div>
       </form>
