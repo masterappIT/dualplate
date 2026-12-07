@@ -58,6 +58,15 @@
                     android:host="dualplate.masterappinc.com"
                     android:pathPrefix="/signup-confirm/"/>
             </intent-filter>
+            <!-- 網頁端頂部下載橫幅喚起：Android Chrome 點擊「打開／下載」時先試圖打開已安裝的 App -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="dualplate"
+                    android:host="open"/>
+            </intent-filter>
         </activity>
         <!-- App 內更新：系統安裝畫面經這裏讀 files/_downloads/ 的 APK（MainActivity.install） -->
         <provider

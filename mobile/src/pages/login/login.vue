@@ -1,5 +1,6 @@
 <template>
   <view class="login">
+    <AppDownloadBanner flush />
     <!-- 上半：深通行綠畫布，口岸節點網絡＋牌照黃脈衝（交互取自管理者腳手架的節點網絡，外觀為本產品證件感） -->
     <view class="hero guilloche">
       <!-- #ifdef MP -->
@@ -71,6 +72,7 @@ function goSignup(){uni.navigateTo({url:'/pages/signup/signup'})}
 import MainlandPlate from '../../components/MainlandPlate.vue'
 import HongKongPlate from '../../components/HongKongPlate.vue'
 import MacauPlate from '../../components/MacauPlate.vue'
+import AppDownloadBanner from '../../components/AppDownloadBanner.vue'
 import SupportCard from '../../components/SupportCard.vue'
 import StampMark from '../../components/StampMark.vue'
 import { startPorts } from '../../lib/ports-canvas'

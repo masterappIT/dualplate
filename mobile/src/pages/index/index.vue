@@ -1,5 +1,6 @@
 <template>
   <view class="page home">
+    <AppDownloadBanner />
     <view class="hero deep guilloche">
       <view class="hero-top">
         <view class="grow"><text class="kicker">{{ selfManaged ? '自己管理' : '委託人' }}</text><text class="hero-name">{{ data.customerName || user?.name || '歡迎' }}</text><text class="hero-sub">名下 <text class="num">{{ data.plates.length }}</text> 個兩地牌</text></view>
@@ -65,6 +66,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { api, getUser, openPlate, startRequest, requestTone, clientStage, checkTerms, rememberMode } from '../../lib/api'
 import DueDate from '../../components/DueDate.vue'
 import PlateChip from '../../components/PlateChip.vue'
+import AppDownloadBanner from '../../components/AppDownloadBanner.vue'
 const user=ref(getUser())
 const data=ref({unreadNotifications:0,advisor:null,customerName:'',counts:{pending:0,ok:0,due:0,overdue:0},plates:[],deadlines:[],todos:[],activeRequests:[]})
 const notices=ref([]),loaded=ref(false)

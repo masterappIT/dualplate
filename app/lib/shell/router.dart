@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import '../business/page_show.dart';
 import '../core/api.dart';
+import '../core/session.dart' show signedIn;
 import '../pages/billing/billing_page.dart';
 import '../pages/close_account/close_account_page.dart';
 import '../pages/companies/companies_page.dart';
@@ -93,6 +94,13 @@ GoRouter buildRouter({String initialLocation = '/sample'}) {
   final router = GoRouter(
     navigatorKey: root,
     initialLocation: initialLocation,
+    // 網頁端下載橫幅透過 dualplate://open 喚起 App 時，依登入狀態導向首頁或登入頁
+    redirect: (context, state) {
+      if (state.uri.scheme == 'dualplate' || state.uri.path == '/' || state.uri.path == '/open') {
+        return signedIn ? '/index' : '/login';
+      }
+      return null;
+    },
     routes: [
       GoRoute(path: '/sample', pageBuilder: (context, state) => PopInPage(key: state.pageKey, child: const SamplePage())),
       // 分頁只經 uni.switchTab／reLaunch 進入，現有 App 不播換頁動畫（showWebview 'none'）；之後在上面開的頁面照常左移
