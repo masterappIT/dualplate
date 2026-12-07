@@ -3,7 +3,7 @@
 // 支援四端總覽切換、未儲存變更保護、Android APK 手動覆蓋上傳（平時由 GitHub Actions 自動發佈）、防呆校驗與即時生效。
 import { ref, computed, watch, onMounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { api, uploadBinary, dateTime } from '../api'
+import { api, privateFile, uploadBinary, dateTime } from '../api'
 import { confirm } from '../composables/confirm'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatCard from '../components/ui/StatCard.vue'
@@ -16,8 +16,10 @@ import Tag from '../components/ui/Tag.vue'
 
 const emit = defineEmits(['saved', 'error'])
 const platforms = ref([]), apk = ref({ exists: false, size: 0, updatedAt: null, sha256: '' })
+const staging = ref({ exists: false, size: 0, updatedAt: null, sha256: '', versionName: '', versionCode: 0, commitSha: '', matchesLive: false })
 const active = ref('android'), loaded = ref(false), refreshing = ref(false), loadError = ref(''), saving = ref(false), formError = ref('')
 const uploading = ref(false), checkingApk = ref(false), uploadPct = ref(0), uploadError = ref('')
+const downloadingStaging = ref(false), promoting = ref(false), stagingError = ref('')
 const form = ref({ versionName: '', versionCode: '1', minVersionName: '', minVersionCode: '0', forceUpdate: false, url: '', notes: '' })
 
 const platformOptions = [
@@ -32,6 +34,17 @@ const isIos = computed(() => active.value === 'ios')
 const isApp = computed(() => isAndroid.value || isIos.value)
 const canOpenUrl = computed(() => /^https?:\/\//i.test(form.value.url.trim()))
 const apkSizeText = computed(() => apk.value.exists ? `${(apk.value.size / 1048576).toFixed(1)} MB` : '尚未上傳')
+const stagingSizeText = computed(() => staging.value.exists ? `${(staging.value.size / 1048576).toFixed(1)} MB` : '')
+const stagingSummary = computed(() => {
+  if (!staging.value.exists) return '尚無待發佈構建'
+  const parts = []
+  if (staging.value.versionName) parts.push(`v${staging.value.versionName}${staging.value.versionCode ? ` (+${staging.value.versionCode})` : ''}`)
+  parts.push(stagingSizeText.value)
+  if (staging.value.updatedAt) parts.push(dateTime(staging.value.updatedAt))
+  if (staging.value.commitSha) parts.push(staging.value.commitSha.slice(0, 7))
+  if (staging.value.sha256) parts.push(staging.value.sha256.slice(0, 8))
+  return parts.join(' · ')
+})
 const notesCount = computed(() => form.value.notes.length)
 
 const isDirty = computed(() => {
@@ -102,6 +115,7 @@ async function load(manual = false) {
     const data = await api('/client-versions')
     platforms.value = data.platforms || []
     apk.value = data.apk || { exists: false, size: 0, updatedAt: null, sha256: '' }
+    staging.value = data.staging || { exists: false, size: 0, updatedAt: null, sha256: '', versionName: '', versionCode: 0, commitSha: '', matchesLive: false }
     fillForm(currentRow.value)
     loadError.value = ''
     if (manual) emit('saved', '已重新讀取最新客戶端版本資訊')
@@ -204,11 +218,62 @@ async function pickApk(event) {
   try {
     const res = await uploadBinary('/client-versions/android/apk', file, pct => { uploadPct.value = pct })
     apk.value = res.apk || apk.value
+    if (res.staging) staging.value = res.staging
     emit('saved', `新版 APK 已上傳（${(res.size / 1048576).toFixed(1)} MB）；確認版本編號無誤後按「儲存設定」即可生效`)
   } catch (error) {
     uploadError.value = error.message
   } finally {
     uploading.value = false
+  }
+}
+
+async function downloadStagingApk() {
+  if (!staging.value.exists || downloadingStaging.value) return
+  downloadingStaging.value = true
+  stagingError.value = ''
+  try {
+    const blob = await privateFile('/client-versions/android/staging-apk')
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `dualplate-${staging.value.versionName || 'staging'}-staging.apk`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    stagingError.value = error.message
+  } finally {
+    downloadingStaging.value = false
+  }
+}
+
+async function promoteStaging() {
+  if (!staging.value.exists || promoting.value) return
+  const verText = staging.value.versionName
+    ? `v${staging.value.versionName}${staging.value.versionCode ? ` (+${staging.value.versionCode})` : ''}`
+    : '最新測試包'
+  const ok = await confirm({
+    title: '設為正式版 APK？',
+    message: `將把待發佈測試包（${verText}）切換為正式下載檔 /download/dualplate.apk，並同步最新版本號。原本的「強制更新」開關與最低版本不會自動變更。`,
+    confirmText: '確定設為正式版',
+  })
+  if (!ok) return
+  promoting.value = true
+  stagingError.value = ''
+  try {
+    const res = await api('/client-versions/android/promote', 'POST')
+    if (res.platform) {
+      platforms.value = platforms.value.map(p => p.platform === res.platform.platform ? res.platform : p)
+      fillForm(res.platform)
+    }
+    if (res.apk) apk.value = res.apk
+    if (res.staging) staging.value = res.staging
+    emit('saved', `已將 ${verText} 設為正式版 APK 並同步版本號`)
+  } catch (error) {
+    stagingError.value = error.message
+  } finally {
+    promoting.value = false
   }
 }
 
@@ -275,7 +340,7 @@ async function save() {
       <div class="panel-head">
         <div>
           <h2>{{ currentRow?.label || '客戶端設定' }}</h2>
-          <p v-if="isAndroid">推送到 main 後 GitHub Actions 會自動編譯簽名 APK 並同步版本號；亦可在下方手動上傳覆蓋。</p>
+          <p v-if="isAndroid">推送到 main 後 GitHub Actions 會自動編譯簽名 APK 至下方「待發佈測試包」（不覆蓋正式版）；實測確認後點「設為正式版」即刻切換。</p>
           <p v-else-if="isIos">版本號請填寫安裝包內的實際版本（app/pubspec.yaml），待 App Store 審核上架後再開啟強制更新。</p>
           <p v-else>微信小程序由微信內建機制更新、網頁版重整即為最新；此處僅供版本記錄與營運對照，不攔截舊版。</p>
         </div>
@@ -293,6 +358,22 @@ async function save() {
       <div v-if="isAndroid" class="renter-link-share">
         <div class="ver-apk-head">
           <div class="ver-apk-meta">
+            <strong>待發佈測試包（CI 自動構建）</strong>
+            <Tag :tone="staging.exists ? (staging.matchesLive ? 'ok' : 'info') : 'neutral'">{{ stagingSummary }}</Tag>
+            <Tag v-if="staging.exists && staging.matchesLive" tone="ok">已與正式版一致</Tag>
+          </div>
+          <div class="ver-apk-actions">
+            <Button size="sm" :loading="downloadingStaging" :disabled="!staging.exists" @click="downloadStagingApk">下載測試包</Button>
+            <Button size="sm" variant="primary" :loading="promoting" :disabled="!staging.exists || staging.matchesLive" @click="promoteStaging">設為正式版</Button>
+          </div>
+        </div>
+        <p class="cell-sub ver-hint">每次推送開發變更只會更新這個測試包，不會影響客戶下載；在實機安裝確認無誤後，再按「設為正式版」替換正式檔。</p>
+        <p v-if="stagingError" class="error" role="alert">{{ stagingError }}</p>
+      </div>
+
+      <div v-if="isAndroid" class="renter-link-share ver-apk-gap">
+        <div class="ver-apk-head">
+          <div class="ver-apk-meta">
             <strong>正式主機 APK 安裝檔</strong>
             <Tag :tone="apk.exists ? 'ok' : 'warning'">{{ apk.exists ? `${apkSizeText} · ${dateTime(apk.updatedAt)}${apk.sha256 ? ` · ${apk.sha256.slice(0, 8)}` : ''}` : '尚未上傳' }}</Tag>
           </div>
@@ -301,7 +382,7 @@ async function save() {
             <input type="file" accept=".apk,application/vnd.android.package-archive" :disabled="uploading || checkingApk" @change="pickApk" />
           </label>
         </div>
-        <p class="cell-sub ver-hint">一般情況由 GitHub Actions 自動上傳並更新版本編號；緊急手動上傳時，請先上傳 .apk 再調整下方 versionCode 並儲存。</p>
+        <p class="cell-sub ver-hint">客戶下載頁與 App 內更新均使用此正式檔；緊急情況亦可直接手動上傳 .apk 覆蓋。</p>
         <p v-if="uploadError" class="error" role="alert">{{ uploadError }}</p>
       </div>
 
@@ -360,6 +441,8 @@ async function save() {
 .ver-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .ver-apk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ver-apk-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ver-apk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ver-apk-gap { margin-top: 12px; }
 .ver-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ver-url-row { display: flex; align-items: center; gap: 8px; }
 .ver-url-row > :first-child { flex: 1; min-width: 0; }

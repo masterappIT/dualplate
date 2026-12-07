@@ -125,3 +125,49 @@ test('GitHub Actions 可用專用權杖上傳新版 APK 並同步版本號（不
     delete process.env.CI_APK_UPLOAD_TOKEN
   }
 })
+
+test('CI 上傳測試槽不覆蓋正式版；管理者可下載測試包並一鍵設為正式版', async () => {
+  process.env.CI_APK_UPLOAD_TOKEN = 'test-ci-upload-secret-token-123456'
+  try {
+    // 沒有測試包時下載與發佈均回 404
+    assert.equal((await sendReq('/api/client-versions/android/promote', 'POST', null, 'admin')).status, 404)
+    assert.equal((await sendReq('/api/client-versions/android/promote', 'POST', null, 'staff')).status, 403)
+    assert.equal((await sendReq('/api/client-versions/android/staging-apk', 'GET', null, 'staff')).status, 403)
+
+    const beforeLive = readFileSync(join(state.apkDir, 'dualplate.apk'))
+    const stagingApk = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('staging-apk-v8')])
+    const incoming = Readable.from([stagingApk])
+    Object.assign(incoming, {
+      method: 'POST',
+      url: '/api/client-versions/android/apk?channel=staging&versionName=1.1.8&versionCode=8&commit=abc1234',
+      headers: { host: 'localhost', 'content-type': 'application/octet-stream', 'x-apk-upload-token': 'test-ci-upload-secret-token-123456' },
+    })
+    const uploadRes = await new Promise(resolve => state.server.emit('request', incoming, { headers: {}, setHeader() {}, writeHead(s) { this.s = s }, end(d) { resolve({ status: this.s, body: d ? JSON.parse(d) : null }) } }))
+    assert.equal(uploadRes.status, 200)
+    assert.equal(uploadRes.body.channel, 'staging')
+    assert.equal(uploadRes.body.staging.versionName, '1.1.8')
+    assert.equal(uploadRes.body.staging.versionCode, 8)
+    assert.equal(uploadRes.body.staging.commitSha, 'abc1234')
+    assert.equal(uploadRes.body.staging.matchesLive, false)
+
+    // 正式版檔案與公開版本號都未被覆蓋
+    assert.equal(readFileSync(join(state.apkDir, 'dualplate.apk')).equals(beforeLive), true)
+    const pubBefore = await sendReq('/api/public/client-version?platform=android', 'GET', null, null)
+    assert.equal(pubBefore.body.versionCode, 6)
+
+    // 管理者一鍵設為正式版
+    const promote = await sendReq('/api/client-versions/android/promote', 'POST', null, 'admin')
+    assert.equal(promote.status, 200)
+    assert.equal(promote.body.ok, true)
+    assert.equal(promote.body.platform.versionName, '1.1.8')
+    assert.equal(promote.body.platform.versionCode, 8)
+    assert.equal(promote.body.staging.matchesLive, true)
+    assert.equal(readFileSync(join(state.apkDir, 'dualplate.apk')).equals(stagingApk), true)
+
+    // 重複發佈完全相同的測試包應回 409
+    const dupPromote = await sendReq('/api/client-versions/android/promote', 'POST', null, 'admin')
+    assert.equal(dupPromote.status, 409)
+  } finally {
+    delete process.env.CI_APK_UPLOAD_TOKEN
+  }
+})

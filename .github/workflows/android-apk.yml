@@ -1,6 +1,6 @@
 name: Android APK
-# 推送到 main、正式部署成功後自動打包簽名正式版 APK 並上傳至正式主機（只有 app/ 除 .md 外有改動才觸發，或手動觸發）。
-# 上傳時會自動同步 versionName／versionCode，但不會自動改動「強制更新」開關（由管理者在後台「設定 › 客戶端版本」決定）。
+# 推送到 main、正式部署成功後自動打包簽名 APK 並上傳至主機「待發佈測試槽」（只有 app/ 除 .md 外有改動才觸發，或手動觸發）。
+# 不會自動覆蓋客戶下載的正式 /download/dualplate.apk 或版本號；管理者實測滿意後，於後台「客戶端版本」點「設為正式版」即刻切換。
 on:
   workflow_run:
     workflows: [Deploy production]
@@ -99,7 +99,7 @@ jobs:
             exit 1
           fi
           echo "Verified APK signer SHA-1: $CERT"
-      - name: Upload APK to production
+      - name: Upload APK to staging slot
         env:
           UPLOAD_TOKEN: ${{ secrets.ANDROID_APK_UPLOAD_TOKEN }}
         run: |
@@ -107,21 +107,22 @@ jobs:
           VER_LINE="$(sed -n 's/^version:[[:space:]]*//p' app/pubspec.yaml | head -n1 | tr -d '\r')"
           VNAME="${VER_LINE%%+*}"
           VCODE="${VER_LINE#*+}"
+          SHORT_SHA="${SHA:0:7}"
           APK="app/build/app/outputs/flutter-apk/app-release.apk"
           STATUS="$(curl -sS -o /tmp/apk-upload-resp.txt -w '%{http_code}' \
             -X POST \
             -H 'content-type: application/octet-stream' \
             -H "x-apk-upload-token: $UPLOAD_TOKEN" \
             --data-binary "@$APK" \
-            "https://dualplateadmin.masterappinc.com/api/client-versions/android/apk?versionName=${VNAME}&versionCode=${VCODE}")"
+            "https://dualplateadmin.masterappinc.com/api/client-versions/android/apk?channel=staging&versionName=${VNAME}&versionCode=${VCODE}&commit=${SHORT_SHA}")"
           cat /tmp/apk-upload-resp.txt
           echo ""
           if [ "$STATUS" = "200" ]; then
-            echo "Uploaded APK v${VNAME}+${VCODE} successfully."
+            echo "Uploaded staging APK v${VNAME}+${VCODE} (${SHORT_SHA}) successfully."
           elif [ "$STATUS" = "409" ]; then
-            echo "Identical APK already live on server; skipping overwrite."
+            echo "Identical staging APK already on server; skipping overwrite."
           else
-            echo "APK upload failed with HTTP $STATUS" >&2
+            echo "Staging APK upload failed with HTTP $STATUS" >&2
             exit 1
           fi
       - name: Mark the uploaded commit
