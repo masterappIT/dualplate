@@ -48,7 +48,7 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- 註冊確認連結（Android App Links）：點擊 https://dualplate.masterappinc.com/signup-confirm/<token> 直接打開 App -->
+            <!-- 註冊確認連結與開啟 App 連結（Android App Links）：點擊 https://dualplate.masterappinc.com/signup-confirm/<token> 或 /open-app 直接打開 App -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -57,6 +57,10 @@
                     android:scheme="https"
                     android:host="dualplate.masterappinc.com"
                     android:pathPrefix="/signup-confirm/"/>
+                <data
+                    android:scheme="https"
+                    android:host="dualplate.masterappinc.com"
+                    android:path="/open-app"/>
             </intent-filter>
             <!-- 網頁端頂部下載橫幅喚起：Android Chrome 點擊「打開／下載」時先試圖打開已安裝的 App -->
             <intent-filter>

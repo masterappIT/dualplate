@@ -37,8 +37,8 @@ const isWechat = ref(false)
 const isChrome = ref(false)
 const showWechatTip = ref(false)
 
-const subtitle = computed(() => platform.value === 'android' ? '拍照辨識批文卡更流暢' : '下載 App 體驗更順暢')
-const buttonLabel = computed(() => platform.value === 'android' && isChrome.value && !isWechat.value ? '打開／下載' : '下載 App')
+const subtitle = computed(() => platform.value === 'android' ? '拍照辨識批文卡更流暢' : '已安裝可直接打開，未安裝立即下載')
+const buttonLabel = computed(() => (platform.value === 'ios' || (platform.value === 'android' && isChrome.value && !isWechat.value)) ? '打開／下載' : '下載 App')
 
 function detectEnvironment() {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return null
@@ -57,10 +57,6 @@ function detectEnvironment() {
   if (!isIos && !isAndroid) return null
 
   const wechat = /MicroMessenger/i.test(ua)
-  const iosNonSafari = /CriOS|FxiOS|EdgiOS|OPiOS|MicroMessenger|WeChat|FBAN|FBAV|Line\//i.test(ua)
-  // iOS Safari 已使用蘋果原生 Smart App Banner（自動識別是否已安裝），不再重複顯示自訂橫幅
-  if (isIos && /Safari/i.test(ua) && !iosNonSafari) return null
-
   const chrome = isAndroid && /Chrome\/\d+/i.test(ua) && !/EdgA|OPR|SamsungBrowser|MicroMessenger/i.test(ua)
   return { os: isIos ? 'ios' : 'android', wechat, chrome }
 }
@@ -85,9 +81,35 @@ function dismiss() {
   } catch {}
 }
 
+function openIosWithFallback(fallbackUrl) {
+  let left = false
+  const onLeave = () => { left = true }
+  const cleanup = () => {
+    document.removeEventListener('visibilitychange', onLeave)
+    window.removeEventListener('pagehide', onLeave)
+  }
+  document.addEventListener('visibilitychange', onLeave)
+  window.addEventListener('pagehide', onLeave)
+  window.location.href = 'dualplate://open'
+  setTimeout(() => {
+    cleanup()
+    if (!left && !document.hidden) window.location.href = fallbackUrl
+  }, 1200)
+}
+
 function openOrDownload() {
   const target = downloadUrl.value
   if (!target) return
+  if (platform.value === 'ios') {
+    if (isWechat.value) {
+      // iOS 微信封鎖自訂協議但支援 Universal Links：已安裝喚起 App，未安裝由 /open-app 302 跳 App Store
+      window.location.href = `${window.location.origin}/open-app`
+      return
+    }
+    // iOS Safari／Chrome 等：先嘗試喚起已安裝 App，未安裝則回退至 App Store
+    openIosWithFallback(target)
+    return
+  }
   if (platform.value === 'android' && isWechat.value) {
     showWechatTip.value = true
     return

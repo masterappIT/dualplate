@@ -94,9 +94,9 @@ GoRouter buildRouter({String initialLocation = '/sample'}) {
   final router = GoRouter(
     navigatorKey: root,
     initialLocation: initialLocation,
-    // 網頁端下載橫幅透過 dualplate://open 喚起 App 時，依登入狀態導向首頁或登入頁
+    // 網頁端下載橫幅透過 dualplate://open 或 Universal/App Links (/open-app) 喚起 App 時，依登入狀態導向首頁或登入頁
     redirect: (context, state) {
-      if (state.uri.scheme == 'dualplate' || state.uri.path == '/' || state.uri.path == '/open') {
+      if (state.uri.scheme == 'dualplate' || state.uri.path == '/' || state.uri.path == '/open' || state.uri.path == '/open-app') {
         return signedIn ? '/index' : '/login';
       }
       return null;

@@ -165,13 +165,31 @@ function renderConfirmPage(token, app) {
 <p class="muted center" style="margin:12px 0 0">點擊按鈕後才會送出確認，連結隨即失效。</p></div>`
 }
 
-// 公開確認頁與 App 深層連結驗證檔（掛載於 /signup-confirm/:token、/.well-known/*，不需登入）
+// 公開確認頁與 App 深層連結驗證檔（掛載於 /signup-confirm/:token、/open-app、/.well-known/*，不需登入）
 export async function signupConfirmRoutes(req, res, url) {
   if (url.pathname === '/.well-known/apple-app-site-association') {
     if (req.method !== 'GET') { res.writeHead(405); res.end(); return true }
     const appId = (process.env.IOS_APP_ID || 'YU6GT6HQJ8.com.masterappinc.dualplate').trim()
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' })
-    res.end(JSON.stringify({ applinks: { details: [{ appIDs: [appId], components: [{ '/': '/signup-confirm/*' }] }] } }))
+    res.end(JSON.stringify({ applinks: { details: [{ appIDs: [appId], components: [{ '/': '/signup-confirm/*' }, { '/': '/open-app' }] }] } }))
+    return true
+  }
+  if (url.pathname === '/open-app') {
+    if (req.method !== 'GET') { res.writeHead(405); res.end(); return true }
+    const ua = String(req.headers['user-agent'] || '')
+    const isIos = /iPhone|iPad|iPod/i.test(ua)
+    const isAndroid = /Android/i.test(ua)
+    const isWechat = /MicroMessenger/i.test(ua)
+    let target = '/download/'
+    if (isIos) {
+      const row = db.prepare("SELECT download_url FROM client_versions WHERE platform='ios'").get()
+      if (row?.download_url && /^https?:\/\//i.test(row.download_url.trim())) target = row.download_url.trim()
+    } else if (isAndroid && !isWechat) {
+      const row = db.prepare("SELECT download_url FROM client_versions WHERE platform='android'").get()
+      if (row?.download_url && /^https?:\/\//i.test(row.download_url.trim())) target = row.download_url.trim()
+    }
+    res.writeHead(302, { location: target, 'cache-control': 'no-store' })
+    res.end()
     return true
   }
   if (url.pathname === '/.well-known/assetlinks.json') {

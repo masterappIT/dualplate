@@ -309,9 +309,9 @@ test('被拒絕未滿 30 天的申請保留', async () => {
   assert.equal((await login(row.phone)).body.code, 'SIGNUP_REJECTED')
 })
 
-function rawRequest(fullPath, method = 'GET') {
+function rawRequest(fullPath, method = 'GET', extraHeaders = {}) {
   const incoming = Readable.from([])
-  Object.assign(incoming, { method, url: fullPath, headers: { host: 'localhost', 'x-forwarded-for': freshIp() } })
+  Object.assign(incoming, { method, url: fullPath, headers: { host: 'localhost', 'x-forwarded-for': freshIp(), ...extraHeaders } })
   return new Promise(resolve => state.server.emit('request', incoming, {
     headers: {},
     setHeader(k, v) { this.headers[k.toLowerCase()] = v },
@@ -457,7 +457,7 @@ test('提供 iOS Universal Links 與 Android App Links 驗證檔', async () => {
   assert.match(aasa.headers['content-type'], /application\/json/)
   const aasaBody = JSON.parse(aasa.text)
   assert.deepEqual(aasaBody.applinks.details[0].appIDs, ['YU6GT6HQJ8.com.masterappinc.dualplate'])
-  assert.deepEqual(aasaBody.applinks.details[0].components, [{ '/': '/signup-confirm/*' }])
+  assert.deepEqual(aasaBody.applinks.details[0].components, [{ '/': '/signup-confirm/*' }, { '/': '/open-app' }])
 
   const defaultAssetlinks = JSON.parse((await rawRequest('/.well-known/assetlinks.json')).text)
   assert.equal(defaultAssetlinks[0].target.package_name, 'com.masterappinc.dualplate')
@@ -472,4 +472,31 @@ test('提供 iOS Universal Links 與 Android App Links 驗證檔', async () => {
     assert.equal(listBody[0].target.package_name, 'com.masterappinc.dualplate')
     assert.deepEqual(listBody[0].target.sha256_cert_fingerprints, ['AA:BB:CC', 'DD:EE:FF'])
   } finally { delete process.env.ANDROID_SHA256_CERT_FINGERPRINTS }
+})
+
+test('/open-app 依裝置平台轉向對應下載連結，非 GET 回 405', async () => {
+  const postRes = await rawRequest('/open-app', 'POST')
+  assert.equal(postRes.status, 405)
+
+  const androidRes = await rawRequest('/open-app', 'GET', { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0' })
+  assert.equal(androidRes.status, 302)
+  assert.match(androidRes.headers.location, /dualplate\.apk$/)
+
+  const androidWechat = await rawRequest('/open-app', 'GET', { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) MicroMessenger/8.0' })
+  assert.equal(androidWechat.status, 302)
+  assert.equal(androidWechat.headers.location, '/download/')
+
+  const desktopRes = await rawRequest('/open-app', 'GET', { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })
+  assert.equal(desktopRes.status, 302)
+  assert.equal(desktopRes.headers.location, '/download/')
+
+  const prevIos = state.db.prepare("SELECT download_url FROM client_versions WHERE platform='ios'").get()?.download_url || ''
+  state.db.prepare("UPDATE client_versions SET download_url=? WHERE platform='ios'").run('https://apps.apple.com/app/id6830245100')
+  try {
+    const iosRes = await rawRequest('/open-app', 'GET', { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' })
+    assert.equal(iosRes.status, 302)
+    assert.equal(iosRes.headers.location, 'https://apps.apple.com/app/id6830245100')
+  } finally {
+    state.db.prepare("UPDATE client_versions SET download_url=? WHERE platform='ios'").run(prevIos)
+  }
 })
