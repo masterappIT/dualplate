@@ -1,4 +1,5 @@
 name: TestFlight
+run-name: "[iOS TestFlight] ${{ github.event_name == 'workflow_dispatch' && 'Manual build' || github.ref_name }}"
 # 只有推送到 main 且改動 app/ 的 iOS 相關檔案時才觸發（或手動觸發）；沒有修改 app/ 絕不觸發
 # 2026-11-23 起 iOS App 改用 Flutter（docs/tasks/flutter-app-plan.md 階段 5）；舊的 DCloud 版（mobile/、ios/）不再上傳
 # 不放進 deploy-production.yml：打包要約半小時，同一條隊列會擋住網頁部署

@@ -1,4 +1,5 @@
 name: Android APK
+run-name: "[Android APK] ${{ github.event_name == 'workflow_dispatch' && 'Manual build' || github.ref_name }}"
 # 只有推送到 main 且改動 app/ 的 Android 相關檔案時才觸發（或手動觸發）；沒有修改 app/ 絕不觸發
 # 不會自動覆蓋客戶下載的正式 /download/dualplate.apk 或版本號；管理者實測滿意後，於後台「客戶端版本」點「設為正式版」即刻切換。
 on:
