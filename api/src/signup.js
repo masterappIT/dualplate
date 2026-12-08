@@ -171,7 +171,24 @@ export async function signupConfirmRoutes(req, res, url) {
     if (req.method !== 'GET') { res.writeHead(405); res.end(); return true }
     const appId = (process.env.IOS_APP_ID || 'YU6GT6HQJ8.com.masterappinc.dualplate').trim()
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' })
-    res.end(JSON.stringify({ applinks: { details: [{ appIDs: [appId], components: [{ '/': '/signup-confirm/*' }] }] } }))
+    res.end(JSON.stringify({
+      applinks: {
+        details: [{
+          appIDs: [appId],
+          components: [
+            { '/': '/download/*', exclude: true },
+            { '/': '/download', exclude: true },
+            { '/': '/support/*', exclude: true },
+            { '/': '/support', exclude: true },
+            { '/': '/api/*', exclude: true },
+            { '/': '/r/*', exclude: true },
+            { '/': '/.well-known/*', exclude: true },
+            { '/': '/signup-confirm/*' },
+            { '/': '/' }
+          ]
+        }]
+      }
+    }))
     return true
   }
   if (url.pathname === '/.well-known/assetlinks.json') {

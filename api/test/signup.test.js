@@ -457,7 +457,17 @@ test('提供 iOS Universal Links 與 Android App Links 驗證檔', async () => {
   assert.match(aasa.headers['content-type'], /application\/json/)
   const aasaBody = JSON.parse(aasa.text)
   assert.deepEqual(aasaBody.applinks.details[0].appIDs, ['YU6GT6HQJ8.com.masterappinc.dualplate'])
-  assert.deepEqual(aasaBody.applinks.details[0].components, [{ '/': '/signup-confirm/*' }])
+  assert.deepEqual(aasaBody.applinks.details[0].components, [
+    { '/': '/download/*', exclude: true },
+    { '/': '/download', exclude: true },
+    { '/': '/support/*', exclude: true },
+    { '/': '/support', exclude: true },
+    { '/': '/api/*', exclude: true },
+    { '/': '/r/*', exclude: true },
+    { '/': '/.well-known/*', exclude: true },
+    { '/': '/signup-confirm/*' },
+    { '/': '/' }
+  ])
 
   const defaultAssetlinks = JSON.parse((await rawRequest('/.well-known/assetlinks.json')).text)
   assert.equal(defaultAssetlinks[0].target.package_name, 'com.masterappinc.dualplate')
