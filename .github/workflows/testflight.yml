@@ -1,12 +1,16 @@
 name: TestFlight
-# 推送到 main、正式部署成功後才發佈（App 連正式 API，要等 API 先上線）；只有 app/（Flutter 版）改過才打包
+# 只有推送到 main 且改動 app/ 的 iOS 相關檔案時才觸發（或手動觸發）；沒有修改 app/ 絕不觸發
 # 2026-11-23 起 iOS App 改用 Flutter（docs/tasks/flutter-app-plan.md 階段 5）；舊的 DCloud 版（mobile/、ios/）不再上傳
 # 不放進 deploy-production.yml：打包要約半小時，同一條隊列會擋住網頁部署
 on:
-  workflow_run:
-    workflows: [Deploy production]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - 'app/**'
+      - '!app/**/*.md'
+      - '!app/android/**'
+      - '!app/test/**'
+      - '!app/tool/build_apk.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,34 +18,9 @@ concurrency:
   group: dualplate-testflight
   cancel-in-progress: true
 env:
-  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  SHA: ${{ github.sha }}
 jobs:
-  changes:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-24.04
-    outputs:
-      build: ${{ steps.diff.outputs.build }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.SHA }}
-          fetch-depth: 0
-      # 和上一個成功上傳的版本比（每次上傳後打 testflight/<編號> 標籤），一次推送多個提交也不會漏
-      # 只改說明檔（app/ 底下任何 .md）不打包：App 沒變，版本號已審批時上傳還會被 Apple 拒收
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          last="$(git tag --list 'testflight/*' --sort=-version:refname | head -n1)"
-          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/**/*.md' ':(exclude)app/android/**' ':(exclude)app/test/**' ':(exclude)app/tool/build_apk.sh'; then
-            echo build=true >> "$GITHUB_OUTPUT"
-          else
-            echo "$last 之後 app/ 的 iOS 相關程式碼沒有改動，不打包"
-            echo build=false >> "$GITHUB_OUTPUT"
-          fi
   upload:
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
     # Xcode 27.2（iOS 27.2 SDK）只在 xcode-27 主機有；GitHub 標為預覽版
     runs-on: xcode-27
     timeout-minutes: 60

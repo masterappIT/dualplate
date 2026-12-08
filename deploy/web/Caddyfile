@@ -56,9 +56,6 @@ http://{$MOBILE_DOMAIN}:80 {
     handle /signup-confirm/* {
         reverse_proxy dualplate-api:4100
     }
-    handle /open-app {
-        reverse_proxy dualplate-api:4100
-    }
     handle /.well-known/* {
         reverse_proxy dualplate-api:4100
     }

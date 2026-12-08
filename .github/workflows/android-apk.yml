@@ -1,11 +1,16 @@
 name: Android APK
-# 推送到 main、正式部署成功後自動打包簽名 APK 並上傳至主機「待發佈測試槽」（只有 app/ 除 .md 外有改動才觸發，或手動觸發）。
+# 只有推送到 main 且改動 app/ 的 Android 相關檔案時才觸發（或手動觸發）；沒有修改 app/ 絕不觸發
 # 不會自動覆蓋客戶下載的正式 /download/dualplate.apk 或版本號；管理者實測滿意後，於後台「客戶端版本」點「設為正式版」即刻切換。
 on:
-  workflow_run:
-    workflows: [Deploy production]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - 'app/**'
+      - '!app/**/*.md'
+      - '!app/ios/**'
+      - '!app/test/**'
+      - '!app/tool/testflight.sh'
+      - '!app/tool/create-signing.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,32 +18,9 @@ concurrency:
   group: dualplate-android-apk
   cancel-in-progress: true
 env:
-  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  SHA: ${{ github.sha }}
 jobs:
-  changes:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-24.04
-    outputs:
-      build: ${{ steps.diff.outputs.build }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.SHA }}
-          fetch-depth: 0
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          last="$(git tag --list 'android-apk/*' --sort=-version:refname | head -n1)"
-          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! git diff --quiet "$last" "$SHA" -- app ':(exclude)app/**/*.md' ':(exclude)app/ios/**' ':(exclude)app/test/**' ':(exclude)app/tool/testflight.sh' ':(exclude)app/tool/create-signing.mjs'; then
-            echo build=true >> "$GITHUB_OUTPUT"
-          else
-            echo "$last 之後 app/ 的 Android 相關程式碼沒有改動，不打包"
-            echo build=false >> "$GITHUB_OUTPUT"
-          fi
   build-and-upload:
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
