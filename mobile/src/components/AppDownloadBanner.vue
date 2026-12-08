@@ -21,8 +21,6 @@ defineProps({
   flush: { type: Boolean, default: false }
 })
 
-const DISMISS_KEY = 'dualplate_app_banner_dismissed_until'
-const DISMISS_DAYS = 7
 const ANDROID_PACKAGE = 'com.masterappinc.dualplate'
 const DOWNLOAD_PAGE_URL = 'https://dualplate.masterappinc.com/download/'
 
@@ -32,21 +30,12 @@ function detectEnvironment() {
   // 已在獨立模式（主畫面捷徑）或 App 內嵌 WebView 打開：不顯示
   const standalone = Boolean(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
   if (standalone || /Dualplate/i.test(ua)) return null
-  // 7 天內關閉過：不顯示
-  try {
-    const until = Number(localStorage.getItem(DISMISS_KEY) || 0)
-    if (until > Date.now()) return null
-  } catch {}
 
   const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   const isAndroid = /Android/i.test(ua)
   if (!isIos && !isAndroid) return null
 
   const wechat = /MicroMessenger/i.test(ua)
-  const iosNonSafari = /CriOS|FxiOS|EdgiOS|OPiOS|MicroMessenger|WeChat|FBAN|FBAV|Line\//i.test(ua)
-  // iOS Safari 使用蘋果原生 Smart App Banner（自動識別已安裝／未安裝），避免出現雙重橫幅
-  if (isIos && /Safari/i.test(ua) && !iosNonSafari) return null
-
   const chrome = isAndroid && /Chrome\/\d+/i.test(ua) && !/EdgA|OPR|SamsungBrowser|MicroMessenger/i.test(ua)
   return { os: isIos ? 'ios' : 'android', wechat, chrome }
 }
@@ -58,9 +47,6 @@ const buttonLabel = computed(() => env?.os === 'android' && env.chrome && !env.w
 
 function dismiss() {
   visible.value = false
-  try {
-    localStorage.setItem(DISMISS_KEY, String(Date.now() + DISMISS_DAYS * 86400000))
-  } catch {}
 }
 
 function openOrDownload() {
@@ -78,11 +64,12 @@ function openOrDownload() {
 .app-banner {
   background: var(--card);
   border-bottom: 1px solid var(--rule);
-  padding: 6px 12px 6px 4px;
+  padding: 8px 12px 8px 4px;
   margin: -16px -16px 12px;
 }
 .app-banner.flush {
   margin: 0;
+  padding-top: calc(8px + env(safe-area-inset-top));
 }
 .banner-row {
   display: flex;
@@ -134,8 +121,8 @@ function openOrDownload() {
   flex: none;
   margin: 0;
   padding: 0 14px;
-  height: 36px;
-  line-height: 36px;
+  height: 40px;
+  line-height: 40px;
   border-radius: var(--r-control);
   background: var(--jade);
   color: #fff;
