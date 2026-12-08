@@ -1,6 +1,6 @@
 <template>
   <view class="login">
-    <AppDownloadBanner flush />
+    <AppDownloadBanner flush @visibility-change="bannerVisible = $event" />
     <!-- 上半：深通行綠畫布，口岸節點網絡＋牌照黃脈衝（交互取自管理者腳手架的節點網絡，外觀為本產品證件感） -->
     <view class="hero guilloche">
       <!-- #ifdef MP -->
@@ -10,7 +10,7 @@
       <!-- #ifndef MP -->
       <view id="ports" class="ports" :prop="burstKey" :change:prop="portsView.burst" />
       <!-- #endif -->
-      <view class="hero-text" :style="{ paddingTop: top + 'px' }">
+      <view class="hero-text" :style="{ paddingTop: heroTop + 'px' }">
         <view class="brand"><image class="brand-mark" src="/static/masterapp-mark.svg" mode="aspectFit" /><text class="brand-name">車牌管家</text></view>
         <text class="hero-title">兩地牌、公司與到期事項</text><text class="hero-title second">一處管好。</text>
         <!-- 車牌示例：上行粵港、下行粵澳；三種都用仿真車牌（牌照詳情同一套組件），加上立體壓印效果，同一高度 -->
@@ -65,7 +65,7 @@
   </view>
 </template>
 <script setup>
-import { ref, onMounted, onBeforeUnmount, getCurrentInstance } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, getCurrentInstance } from 'vue'
 import { api, saveSession } from '../../lib/api'
 function openTerms(tab){uni.navigateTo({url:'/pages/terms/terms?tab='+tab})}
 function goSignup(){uni.navigateTo({url:'/pages/signup/signup'})}
@@ -78,7 +78,9 @@ import StampMark from '../../components/StampMark.vue'
 import { startPorts } from '../../lib/ports-canvas'
 
 const email = ref(''), phone = ref(''), mode = ref('phone'), password = ref(''), binding = ref(false), bindCode = ref(''), loading = ref(false), error = ref(''), shake = ref(false), done = ref(false), application = ref(null)
+const bannerVisible = ref(false)
 const top = (uni.getSystemInfoSync().statusBarHeight || 20) + 28
+const heroTop = computed(() => bannerVisible.value ? 20 : top)
 // 仿真車牌以 rpx 定寬，寬螢幕會跟着放大；換算成固定像素，任何寬度都一樣大。高度都約 34px：內地 440×140 → 107px 寬，港澳 → 159px 寬
 const toRpx = value => value * 10000 / uni.upx2px(10000), mainlandWidth = toRpx(107), localWidth = toRpx(159)
 const instance = getCurrentInstance()

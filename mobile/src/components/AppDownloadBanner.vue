@@ -13,50 +13,41 @@
   </view>
   <!-- #endif -->
 </template>
+<script>
+// #ifdef H5
+import { ref } from 'vue'
+import { isBannerDismissed } from '../lib/app-banner'
+
+// 跨頁面實例共享本次工作階段的關閉狀態：登入頁關掉後，進入首頁不會立刻再彈出
+const sharedDismissed = ref(isBannerDismissed())
+// #endif
+</script>
 <script setup>
 // #ifdef H5
-import { ref, computed } from 'vue'
+import { computed, watch } from 'vue'
+import { detectBannerEnvironment, dismissBanner } from '../lib/app-banner'
 
 defineProps({
   flush: { type: Boolean, default: false }
 })
 
-const ANDROID_PACKAGE = 'com.masterappinc.dualplate'
-const DOWNLOAD_PAGE_URL = 'https://dualplate.masterappinc.com/download/'
-
-function detectEnvironment() {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return null
-  const ua = navigator.userAgent || ''
-  // 已在獨立模式（主畫面捷徑）或 App 內嵌 WebView 打開：不顯示
-  const standalone = Boolean(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
-  if (standalone || /Dualplate/i.test(ua)) return null
-
-  const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const isAndroid = /Android/i.test(ua)
-  if (!isIos && !isAndroid) return null
-
-  const wechat = /MicroMessenger/i.test(ua)
-  const chrome = isAndroid && /Chrome\/\d+/i.test(ua) && !/EdgA|OPR|SamsungBrowser|MicroMessenger/i.test(ua)
-  return { os: isIos ? 'ios' : 'android', wechat, chrome }
-}
+const emit = defineEmits(['visibility-change'])
 
 // 同步初始化，避免載入後才插入橫幅推擠登入頁背景畫布
-const env = detectEnvironment()
-const visible = ref(Boolean(env))
-const buttonLabel = computed(() => env?.os === 'android' && env.chrome && !env.wechat ? '打開 App' : '下載 App')
+const env = detectBannerEnvironment()
+const visible = computed(() => Boolean(env) && !sharedDismissed.value)
+const buttonLabel = computed(() => env?.buttonLabel || '下載 App')
+
+watch(visible, val => emit('visibility-change', val), { immediate: true })
 
 function dismiss() {
-  visible.value = false
+  sharedDismissed.value = true
+  dismissBanner()
 }
 
 function openOrDownload() {
-  if (env?.os === 'android' && env.chrome && !env.wechat) {
-    // Android Chrome：先嘗試喚起已安裝 App，未安裝自動回退至既有官方下載頁（含完整安裝指引）
-    window.location.href = `intent://open#Intent;scheme=dualplate;package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(DOWNLOAD_PAGE_URL)};end`
-    return
-  }
-  // iOS 及其他瀏覽器：直接前往既有官方下載頁（含 App Store、APK 與微信下載指引，絕不觸發無效網址彈窗）
-  window.location.href = DOWNLOAD_PAGE_URL
+  if (!env?.targetUrl) return
+  window.location.href = env.targetUrl
 }
 // #endif
 </script>
@@ -64,7 +55,7 @@ function openOrDownload() {
 .app-banner {
   background: var(--card);
   border-bottom: 1px solid var(--rule);
-  padding: 8px 12px 8px 4px;
+  padding: 8px 12px 8px 2px;
   margin: -16px -16px 12px;
 }
 .app-banner.flush {
@@ -74,7 +65,7 @@ function openOrDownload() {
 .banner-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .banner-close {
   flex: none;
@@ -85,6 +76,7 @@ function openOrDownload() {
   justify-content: center;
   color: var(--ink-3);
   font-size: 14px;
+  cursor: pointer;
 }
 .banner-icon {
   flex: none;
@@ -119,17 +111,34 @@ function openOrDownload() {
 }
 .banner-btn {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin: 0;
-  padding: 0 14px;
+  padding: 0 12px;
   height: 40px;
   line-height: 40px;
+  border: 0;
   border-radius: var(--r-control);
   background: var(--jade);
   color: #fff;
   font-size: var(--fs-meta);
   font-weight: 700;
+  white-space: nowrap;
 }
 .banner-btn::after {
   border: 0;
+}
+@media screen and (min-width: 780px) {
+  /* 寬螢幕（iPad／橫屏）：首頁 .page 為居中 640px 欄位，改為與下方卡片同寬對齊，避免負 margin 錯位 */
+  .app-banner:not(.flush) {
+    margin: -16px 0 16px;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-card);
+  }
+  .app-banner.flush .banner-row {
+    max-width: 640px;
+    margin: 0 auto;
+  }
 }
 </style>
