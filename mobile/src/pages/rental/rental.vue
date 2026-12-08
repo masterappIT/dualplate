@@ -166,7 +166,7 @@ async function viewSigned() {
   try { const src = await privateImage('/my/rentals/' + rentalId + '/signed'); if (src.startsWith('data:application/pdf')) await viewPrivateFile('/my/rentals/' + rentalId + '/signed', '租牌協議.pdf'); else uni.previewImage({ urls: [src] }) } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) }
 }
 async function cancel() {
-  if (await confirmBox.ask({ title: '取消這次出租？', msg: forMode('已發出的連結會作廢；已開的換車、換司機工單，顧問會聯絡你。', '已發出的連結會作廢；已開的換車、換司機工單，我們會聯絡你。'), ok: '取消出租', cancel: '不取消', danger: true }) !== 'confirm') return
+  if (await confirmBox.ask({ title: '取消這次出租？', msg: forMode('已發出的連結會作廢；已開的換車、換司機工單，顧問會聯絡你。', '已發出的連結會作廢；已開的換車、換司機工單，專員會聯絡你。'), ok: '取消出租', cancel: '不取消', danger: true }) !== 'confirm') return
   busy.value = true
   try { r.value = await api('/my/rentals/' + rentalId + '/cancel', 'POST', {}); link.value = null } catch (e) { uni.showToast({ title: e.message, icon: 'none' }) } finally { busy.value = false }
 }

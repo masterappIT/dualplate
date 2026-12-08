@@ -240,7 +240,13 @@ void main() {
       expect(f.problem(0), '');
     });
     test('補領沒填流水號', () => expect(make('replacement').problem(0), '請填寫新卡的卡面流水號'));
-    test('標記沒附相片', () => expect(make('tax_paid').problem(0), '請附上行車稅繳費收據相片'));
+    test('標記沒附相片（托管）', () => expect(make('tax_paid').problem(0), '請附上行車稅繳費收據相片'));
+    test('標記沒附相片（自管）：可提交', () {
+      rememberMode('自管');
+      expect(make('filing_done').problem(0), '');
+      expect(make('inspection_done').problem(0), '');
+      expect(make('tax_paid').problem(0), '');
+    });
     test('標記附了相片：可以提交', () => expect(make('tax_paid').problem(1), ''));
   });
 

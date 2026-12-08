@@ -30,9 +30,10 @@ abstract final class C {
   static const onDeepOk = Color(0xFF9FD8B5);
   static const onDeepDue = Color(0xFFF2C230);
   static const onDeepOverdue = Color(0xFFF4A39A);
-  // .warn-card
+  // .warn-card / .progress-card
   static const warnBorder = Color(0xFFEBCF94);
   static const warnBg = Color(0xFFFFFBF0);
+  static const progressBorder = Color(0xFFC4DCF7);
   // 底部分頁（pages.json tabBar）
   static const tabText = Color(0xFF85918A);
   static const tabSelected = Color(0xFF0F5C4A);

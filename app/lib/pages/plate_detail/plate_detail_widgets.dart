@@ -109,10 +109,11 @@ class Link extends StatelessWidget {
 // ── 卡片 ──────────────────────────────────────────────────────────────────────────────
 // .list-card（可加 .warn-card）：按下時底色變 jade-soft（:active 蓋過 .warn-card 的底色，框線不變）
 class DetailListCard extends StatefulWidget {
-  const DetailListCard({super.key, required this.child, this.onTap, this.warn = false});
+  const DetailListCard({super.key, required this.child, this.onTap, this.warn = false, this.progress = false});
   final Widget child;
   final VoidCallback? onTap;
   final bool warn;
+  final bool progress;
   @override
   State<DetailListCard> createState() => _DetailListCardState();
 }
@@ -137,8 +138,8 @@ class _DetailListCardState extends State<DetailListCard> {
         curve: Motion.ease,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: down ? C.jadeSoft : widget.warn ? C.warnBg : C.card,
-          border: Border.all(color: widget.warn ? C.warnBorder : C.rule),
+          color: down ? C.jadeSoft : widget.warn ? C.warnBg : widget.progress ? C.activeBg : C.card,
+          border: Border.all(color: widget.warn ? C.warnBorder : widget.progress ? C.progressBorder : C.rule),
           borderRadius: BorderRadius.circular(R.card),
         ),
         child: DefaultTextStyle(style: ts(Fs.body), child: widget.child),

@@ -23,8 +23,8 @@
       <template #cell-owner="{ row }"><PlateChip v-if="row.ruleCode && ['plate', 'vehicle'].includes(row.ownerType)" :plate="row.ownerLabel" :route="row.route" /><span v-else>{{ row.ruleCode ? row.ownerLabel : row.request?.title || '工單' }}</span></template>
       <template #cell-customer="{ row }">{{ row.customerName || row.request?.customer_name || row.customer_name || '—' }}</template>
       <template #cell-due="{ row }"><DueDate v-if="row.ruleCode" :date="row.dueOn" :editable="row.method === 'expiry' && row.ruleCode !== 'approval'" label="到期日" :on-save="value => saveDate(row, value)" /><span v-else>—</span></template>
-      <template #cell-status="{ row }"><span class="tag-row"><Tag :tone="row.ruleCode ? ({ danger: 'danger', amber: 'warning', muted: 'neutral' }[tone(row.level)] || 'neutral') : 'info'">{{ row.ruleCode ? label(row.level) : row.request ? '待客戶提供' : row.status }}</Tag><Tag v-if="row.inProgress" tone="info">{{ row.inProgress.kind === 'work_order' ? '工單辦理中' : '辦理中' }}</Tag><Tag v-if="row.handler === 'outsourced'" tone="warning">外包：{{ row.providerName }}</Tag></span></template>
-      <template #cell-action="{ row }"><div class="row-actions"><template v-if="row.ruleCode"><button v-if="row.ruleCode === 'rent_overdue'" class="text-button" @click="router.push({ path: '/rentals', query: { contractId: row.contractId, invoiceId: row.invoiceId } })">登記收款</button><button v-else-if="row.ruleCode === 'monthly_filing'" class="text-button" @click="router.push({ path: '/filings', query: { filingId: row.filingId } })">處理報帳</button><template v-else><button v-if="row.ruleCode === 'crossing_90'" class="text-button" @click="crossingPlate = row.ownerId; crossingOpen = true">已過關</button><button v-else-if="row.ruleCode === 'approval'" class="text-button" @click="openPlateById(row.ownerId)">修改批文卡</button><button v-else-if="row.completable" class="text-button" @click="complete(row, $event)">已辦好</button><button v-if="row.inProgress?.kind === 'work_order'" class="text-button" @click="openRequest({ id: row.inProgress.requestId })">查看工單 →</button><template v-else-if="row.inProgress?.kind === 'light'"><button class="text-button" @click="openProgressModal(row)">更新進度</button><button v-if="!isSelfRow(row)" class="text-button" @click="copyLightNotice(row)">複製通知</button></template><template v-else><button v-if="canLightProgress(row)" class="text-button" @click="openProgressModal(row)">開始辦理</button><button v-if="row.ownerType === 'driver'" class="text-button" @click="openDriverCustomer(row)">查看司機</button><button v-else class="text-button" @click="createRequestFromDeadline(row)">開工單</button></template></template></template><button v-else class="text-button" @click="openRequest(row.request || row)">查看工單 →</button></div></template>
+      <template #cell-status="{ row }"><span class="tag-row"><Tag :tone="statusTagTone(row)">{{ statusTagText(row) }}</Tag><Tag v-if="row.handler === 'outsourced'" tone="warning">外包：{{ row.providerName }}</Tag></span></template>
+      <template #cell-action="{ row }"><div class="row-actions"><template v-if="row.ruleCode"><button v-if="row.ruleCode === 'rent_overdue'" class="text-button" @click="router.push({ path: '/rentals', query: { contractId: row.contractId, invoiceId: row.invoiceId } })">登記收款</button><button v-else-if="row.ruleCode === 'monthly_filing'" class="text-button" @click="router.push({ path: '/filings', query: { filingId: row.filingId } })">處理報帳</button><template v-else><button v-if="row.ruleCode === 'crossing_90'" class="text-button" @click="crossingPlate = row.ownerId; crossingOpen = true">已過關</button><button v-else-if="row.ruleCode === 'approval'" class="text-button" @click="openPlateById(row.ownerId)">修改批文卡</button><button v-else-if="row.completable" class="text-button" @click="complete(row, $event)">已辦好</button><button v-if="row.inProgress?.kind === 'work_order'" class="text-button" @click="openRequest({ id: row.inProgress.requestId })">查看工單 →</button><template v-else-if="row.inProgress?.kind === 'light'"><button class="text-button" @click="openProgressModal(row)">更新進度</button><button v-if="!isSelfRow(row)" class="text-button" @click="copyLightNotice(row)">複製通知</button><button v-if="!isSelfRow(row) && lightWhatsappUrl(row)" class="text-button" @click="openLightWhatsapp(row)">WhatsApp</button></template><template v-else><button v-if="canLightProgress(row)" class="text-button" @click="openProgressModal(row)">開始辦理</button><button v-if="row.ownerType === 'driver'" class="text-button" @click="openDriverCustomer(row)">查看司機</button><button v-else class="text-button" @click="createRequestFromDeadline(row)">開工單</button></template></template></template><button v-else class="text-button" @click="openRequest(row.request || row)">查看工單 →</button></div></template>
     </DataTable>
     <p v-if="batchTab" class="cell-sub">勾選多項後，可在下方一次標記已辦好或填同一個到期日。</p>
   </section>
@@ -184,12 +184,37 @@ async function cancelLightProgress() {
     showSuccess('已取消辦理中標記')
   } catch (error) { showError(error) } finally { progressBusy.value = false }
 }
-async function copyLightNotice(row) {
+function statusTagTone(row) {
+  if (!row.ruleCode) return row.request || ['待客戶提供', '待客戶配合'].includes(row.status) ? 'warning' : 'info'
+  if (row.inProgress) return row.inProgress.kind === 'work_order' && ['待客戶提供', '待客戶配合'].includes(row.inProgress.status) ? 'warning' : 'info'
+  return ({ danger: 'danger', amber: 'warning', muted: 'neutral' }[tone(row.level)] || 'neutral')
+}
+function statusTagText(row) {
+  if (!row.ruleCode) return row.request ? '待客戶提供' : row.status
+  if (row.inProgress) {
+    if (row.inProgress.kind === 'work_order') return ['待客戶提供', '待客戶配合'].includes(row.inProgress.status) ? '待客戶提供' : '代辦中 · 工單'
+    return '辦理中'
+  }
+  return label(row.level)
+}
+function lightNoticeText(row) {
   const lines = [`${row.customerName || '客戶'}你好，我們已開始為你辦理「${row.name}」（${row.ownerLabel}）。`]
   if (row.inProgress?.note) lines.push(`目前進度：${row.inProgress.note}`)
   lines.push('辦妥後會再通知你，你亦可隨時在車牌管家客戶端查看。')
+  return lines.join('\n')
+}
+function lightWhatsappUrl(row) {
+  const phone = customers.value.find(customer => customer.id === row.customerId)?.phone || ''
+  const digits = String(phone).replace(/\D/g, '')
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(lightNoticeText(row))}` : ''
+}
+function openLightWhatsapp(row) {
+  const url = lightWhatsappUrl(row)
+  if (url) window.open(url, '_blank', 'noopener')
+}
+async function copyLightNotice(row) {
   try {
-    await navigator.clipboard.writeText(lines.join('\n'))
+    await navigator.clipboard.writeText(lightNoticeText(row))
     showSuccess('已複製進度文字，可直接貼到 WhatsApp 或微信')
   } catch { showError(new Error('無法自動複製，請確認瀏覽器剪貼簿權限')) }
 }

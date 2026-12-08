@@ -197,10 +197,10 @@ class RentalNewPageState extends State<RentalNewPage> {
       card([
         step(selfManaged ? '協議和收租' : '由誰負責'),
         if (selfManaged)
-          sub('你自己把協議發給承租人、收租，租金由承租人直接付給你；我們只記錄。想由我們代收，可在牌照的出租區按「交給我們代收」。', top: 4)
+          sub('你自己把協議發給承租人、收租，租金由承租人直接付給你；系統僅作記錄。如需代收租金，可在牌照的出租區按「申請代收租金」。', top: 4)
         else ...[
           Blk(seg(const [('self', '自行負責'), ('agent', '交給我們代理')], f.handling, (v) => f.handling = v)),
-          sub(f.handling == 'self' ? '你自己把協議發給承租人、收租；我們只記錄。' : '協議和後續由顧問接手，可由我們代收租金，按你的委託內容收費。', top: 4),
+          sub(f.handling == 'self' ? '你自己把協議發給承租人、收租；系統僅作記錄。' : '協議和後續由顧問接手，可由我們代收租金，按你的委託內容收費。', top: 4),
         ],
         if (f.handling == 'agent') ...[
           label('租金怎樣付'),
@@ -215,7 +215,7 @@ class RentalNewPageState extends State<RentalNewPage> {
   Widget build(BuildContext context) {
     final o = f.options;
     final blocks = <Blk>[
-      Blk(Intro('${o != null ? jsString(o['plateLabel']) : ''} 出租給別人使用。填好後我們會按香港法律產生出租協議，你可以修改再發給承租人確認。')),
+      Blk(Intro('${o != null ? jsString(o['plateLabel']) : ''} 出租給別人使用。填好後系統會按香港法律產生出租協議，你可以修改再發給承租人確認。')),
       if (f.loaded && o != null && !truthy(o['allowed']))
         Blk(
           CardBox(

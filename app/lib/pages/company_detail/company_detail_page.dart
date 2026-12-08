@@ -237,16 +237,17 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
     final editable = truthy(d['editable']);
     final selfCompletable = truthy(d['selfCompletable']);
     final code = jsString(d['code']);
+    final prog = d['inProgress'] is Map ? d['inProgress'] as Map : null;
     final due = DueDate(
       date: d['dueOn'] is String ? d['dueOn'] as String : '',
       days: d['daysLeft'] is num ? (d['daysLeft'] as num).toInt() : null,
-      level: d['level'] is String ? d['level'] as String : '',
+      level: prog != null ? 'muted' : (d['level'] is String ? d['level'] as String : ''),
     );
     final detailText = code == 'hk_nar1'
         ? '${truthy(d['detail']) ? '${jsString(d['detail'])} · ' : ''}依成立日期自動推算'
         : (truthy(d['detail']) ? jsString(d['detail']) : '');
-    final prog = d['inProgress'] is Map ? d['inProgress'] as Map : null;
-    final progPrefix = forMode('顧問代辦中', '我們代辦中');
+    final progPrefix = forMode('顧問代辦中', '代辦中');
+    final progTone = prog != null && prog['kind'] == 'work_order' && prog['status'] == '需要你提供資料' ? Tone.amber : Tone.blue;
     final progLabel = prog == null
         ? ''
         : prog['kind'] == 'work_order'
@@ -255,7 +256,7 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                 return detail.isNotEmpty ? '$progPrefix · $detail' : progPrefix;
               })()
             : progPrefix;
-    final progNote = prog != null && prog['kind'] == 'light' && truthy(prog['note']) ? jsString(prog['note']) : '';
+    final progNote = prog != null && prog['kind'] == 'light' && truthy(prog['note']) ? jsString(prog['note']).trim() : '';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: isLast ? null : const BoxDecoration(border: Border(bottom: BorderSide(color: C.rule))),
@@ -268,12 +269,12 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: prog?['kind'] == 'work_order' && truthy(prog?['requestId']) ? () => context.push('/request-detail?id=${Uri.encodeQueryComponent(jsString(prog!['requestId']))}') : null,
-                  child: Pill(progLabel, tone: Tone.blue),
+                  child: Pill(progLabel, tone: progTone),
                 )
               else if (showSelfTag(d))
                 const Who(selfHandled),
             ]),
-            if (progNote.isNotEmpty) Subtle(progNote),
+            if (progNote.isNotEmpty) Subtle('進度：$progNote'),
             if (detailText.isNotEmpty) Subtle(detailText),
             if (isPending(d['ownerType'], d['ownerId'], 'date:$code'))
               const Padding(padding: EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Pill('已修改，待核對', tone: Tone.amber))),
@@ -401,6 +402,17 @@ class CompanyDetailPageState extends State<CompanyDetailPage> with PageShow {
                       for (var i = 0; i < deadlines.length; i++) _deadlineRow(cid, deadlines[i] as Map, isLast: i == deadlines.length - 1)
                     else
                       const Padding(padding: EdgeInsets.only(top: 6), child: Subtle('目前沒有快到期的事項。')),
+                    if (deadlines.any((d) => at(d, 'inProgress') is Map) &&
+                        !deadlines.any((d) {
+                          final p = at(d, 'inProgress');
+                          return p is Map && p['kind'] == 'work_order' && p['status'] == '需要你提供資料';
+                        }))
+                      Container(
+                        margin: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(color: C.activeBg, border: Border.all(color: C.progressBorder), borderRadius: BorderRadius.circular(R.card)),
+                        child: Text('目前無須你操作；辦妥後會更新紀錄並通知你。', style: ts(Fs.meta, color: C.active)),
+                      ),
                     if (lastCompleted != null && lastCompleted!['companyId'] == cid)
                       Container(
                         margin: const EdgeInsets.only(top: 10),

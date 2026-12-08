@@ -55,17 +55,17 @@ class RequestsForm {
   String get introText => entrust == 'scope'
       ? '告訴顧問想加入或取消哪些事項，顧問確認後會更新你的委託內容。'
       : entrust == 'item'
-          ? '交給我們辦「$entrustItem」。提交後我們會聯絡你，確認實價和要準備的資料。'
+          ? '申請代辦「$entrustItem」。提交後專員會聯絡你確認實價和所需資料。'
           : entrust == 'long'
-              ? '提交後我們會聯絡你，了解要交給我們的事項，再按合約報價。'
+              ? '提交後專員會聯絡你，了解需委託的事項，再按合約報價。'
               : selfManaged
-                  ? '選擇要交給我們辦的事，提交後我們會聯絡你報價，並列出需要準備的資料。'
+                  ? '選擇要申請代辦的事項，提交後專員會聯絡你報價，並列出所需資料。'
                   : '選擇要辦的事，提交後你的顧問會聯絡你，並列出需要準備的資料。';
 
   String get placeholder => entrust == 'scope'
       ? '想加入或取消哪些事項，例如香港商業登記證改由你們辦'
       : entrust == 'long'
-          ? '想交給我們的事項，例如全部牌照續期、公司年報'
+          ? '想委託代辦的事項，例如全部牌照續期、公司年報'
           : '例如新車資料、希望完成的日期';
 
   // watch(route)：路線改變時，選了的服務不適用就清掉；標題、車輛、牌照重設
@@ -142,7 +142,7 @@ class RequestsForm {
 // 自管客戶的參考價（/my/entrust-price）
 String priceText(Object? price) {
   final from = at(price, 'from');
-  return truthy(from) ? '參考價：由 ${money(at(from, 'currency'), at(from, 'amount'))} 起，實價由我們確認' : '價錢由我們報價，你同意後才開始辦';
+  return truthy(from) ? '參考價：由 ${money(at(from, 'currency'), at(from, 'amount'))} 起，實價以報價確認為準' : '確認報價後才開始辦理';
 }
 
-String submittedToast(bool selfManaged) => selfManaged ? '已提交，我們會盡快聯絡你' : '已提交，顧問會盡快聯絡你';
+String submittedToast(bool selfManaged) => selfManaged ? '已提交，專員會盡快聯絡你' : '已提交，顧問會盡快聯絡你';

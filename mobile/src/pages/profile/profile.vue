@@ -15,7 +15,7 @@
         <text class="k">登入手機</text><text class="v num">{{ profile.me.phone || '未設定' }}</text>
         <text class="k">微信</text><text class="v">{{ profile.me.wechatBound ? '已綁定' : '未綁定' }}</text>
       </view>
-      <text class="line-sub note">{{ selfManaged ? '要更改登入電郵或手機，請聯絡我們核實身份後代為更改。' : '要更改登入電郵或手機，請聯絡你的顧問核實身份後代為更改。' }}</text>
+      <text class="line-sub note">{{ selfManaged ? '要更改登入電郵或手機，請按「我的 › 線上客服」聯絡客服核實身份後更改。' : '要更改登入電郵或手機，請聯絡你的顧問核實身份後代為更改。' }}</text>
     </view>
 
     <!-- 修改密碼 -->

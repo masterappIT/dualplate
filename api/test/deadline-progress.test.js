@@ -257,3 +257,50 @@ test('deadline-progress 權限與輸入邊界：客戶 403、跨租戶 404、空
     assert.equal((await req('/deadline-progress', 'PUT', bad)).status, 400)
   }
 })
+
+test('待開始工單不會將到期項目誤標為代辦中', async () => {
+  const plateId = randomUUID()
+  const now = new Date().toISOString()
+  state.db.prepare("INSERT INTO plate_assets(id,customer_id,route,mainland_plate,local_plate,card_number,card_expires_on,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run(plateId, state.customer, '粵港', '粵Z·7777港', 'CD5678', 'CARD-WAIT', addDaysIso(20), now, now)
+  const created = await req('/work-orders', 'POST', {
+    customerId: state.customer,
+    route: '粵港',
+    serviceCode: 'renewal',
+    plateAssetId: plateId,
+    title: '未開始續期',
+    linkedItems: [{ ownerType: 'plate', ownerId: plateId, code: 'approval' }]
+  })
+  assert.equal(created.status, 201)
+  assert.equal(created.body.status, '待開始')
+  const overview = await req('/my/overview', 'GET', undefined, 'client')
+  const approval = overview.body.deadlines.find(d => d.ownerId === plateId && d.code === 'approval')
+  assert.ok(approval)
+  assert.equal(approval.inProgress, undefined)
+})
+
+test('公司開始辦理通知連結直達該公司詳情頁', async () => {
+  const res = await req('/deadline-progress', 'PUT', {
+    ownerType: 'company',
+    ownerId: state.company,
+    code: 'hk_br',
+    note: '測試連結直達'
+  })
+  assert.equal(res.status, 200)
+  const notices = await req('/my/notifications', 'GET', undefined, 'client')
+  const matched = notices.body.items.find(item => item.kind === 'deadline_progress' && item.link === `/pages/company-detail/company-detail?id=${state.company}`)
+  assert.ok(matched, JSON.stringify(notices.body.items))
+})
+
+test('牌照詳情進行中工單帶回待客戶補件文件清單', async () => {
+  const tasks = state.db.prepare('SELECT id FROM tasks WHERE request_id=? ORDER BY sort,rowid').all(state.renewalId)
+  assert.ok(tasks.length > 0)
+  const patched = await req(`/tasks/${tasks[0].id}`, 'PATCH', { owner: 'client', documents: ['最新商業登記證副本', '內地納稅證明'] })
+  assert.equal(patched.status, 200)
+  const detail = await req(`/my/plates/${state.plate}`, 'GET', undefined, 'client')
+  assert.equal(detail.status, 200)
+  const activeReq = detail.body.requests.find(r => r.id === state.renewalId)
+  assert.ok(activeReq)
+  assert.equal(activeReq.status, '需要你提供資料')
+  assert.deepEqual(activeReq.documents, ['最新商業登記證副本', '內地納稅證明'])
+})

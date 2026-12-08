@@ -98,7 +98,7 @@ function checkNew(customer, plate, body) {
   const dueDay = body.dueDay ?? 1; if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) return { error: '每期收租日須為 1–28' }
   if (!['agent', 'self'].includes(body.handling)) return { error: '請選擇交給我們代理或自行負責' }
   // 自管客戶自己記出租（docs/tasks/self-managed-fixes-plan.md 第 11 步）：只可自行負責、租客直接付給你；代理和代收是托管服務，可按「交給我們代收」委託我們
-  if (selfManaged(customer) && body.handling !== 'self') return { error: '交給我們代理或代收只限托管客戶；可在出租區按「交給我們代收」委託我們' }
+  if (selfManaged(customer) && body.handling !== 'self') return { error: '代理或代收只限托管客戶；如需代收租金，可在出租區按「申請代收租金」' }
   const collection = body.collectionMode ?? '直付'; if (!['直付', '代收'].includes(collection)) return { error: '收租方式無效' }
   if (collection === '代收' && body.handling !== 'agent') return { error: '只有交給我們代理的出租可以由我們代收租金' }
   // 要辦的手續：換了車才要換車；有新司機才要換司機。每項預設交給我們辦
@@ -200,7 +200,7 @@ export async function clientRentalRoutes(req, res, url, user, { json, fail, pars
   if (!['PUT', 'POST'].includes(method) || (action === 'agreement') !== (method === 'PUT')) return fail(res, 405, '不支援此操作'), true
   if (!openStatuses.includes(contract.status)) return fail(res, 409, '這次出租已結束或已取消'), true
   if (action === 'cancel') {
-    if (!['草擬', '待換車'].includes(contract.status)) return fail(res, 409, `出租已開始，提早結束${selfManaged(customer) ? '請在「我的 › 聯絡我們」發訊息給我們' : '請聯絡你的顧問'}`), true
+    if (!['草擬', '待換車'].includes(contract.status)) return fail(res, 409, `出租已開始，提早結束${selfManaged(customer) ? '請在「我的 › 線上客服」聯絡客服' : '請聯絡你的顧問'}`), true
     db.prepare("UPDATE rental_contracts SET status='已終止', terminated_reason='客戶取消', staff_seen_at=NULL, updated_at=? WHERE id=?").run(now(), contract.id)
     db.prepare('UPDATE rental_links SET revoked_at=? WHERE contract_id=? AND revoked_at IS NULL').run(now(), contract.id)
     return json(res, 200, detailView(customer, contractFor(customer.tenant_id, contract.id))), true

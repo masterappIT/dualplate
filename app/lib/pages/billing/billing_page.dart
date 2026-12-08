@@ -91,7 +91,7 @@ class BillingPageState extends State<BillingPage> with PageShow {
           child: Text.rich(
             TextSpan(text: '到期 ', children: [
               TextSpan(text: friendlyDate(item['dueOn']), style: numStyle(ts(Fs.body, color: C.ink2, height: 1.5))),
-              TextSpan(text: '。確認金額無誤後，${forMode('顧問', '我們')}會按此收款。'),
+              TextSpan(text: '。${forMode('確認金額無誤後，顧問會按此收款。', '確認金額無誤後，會按此金額收款。')}'),
             ]),
             style: ts(Fs.body, color: C.ink2, height: 1.5),
           ),

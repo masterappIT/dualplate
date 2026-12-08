@@ -240,7 +240,7 @@ function prepareMarkDone(ctx, body, kind) {
   if (body.confirmedAtCreation !== undefined && typeof body.confirmedAtCreation !== 'boolean') return bad(400, '建檔確認格式無效')
   const atCreation = body.confirmedAtCreation === true
   if (atCreation && !(kind === 'filing_done' && justCreated(plate) && open.daysLeft < 0)) return bad(400, '只可在建立牌照時確認已逾期的新批文備案；請附上備案回執相片')
-  if (!ctx.photoCount && !atCreation) return bad(400, markPhotoHint[kind])
+  if (!ctx.photoCount && !atCreation && !ctx.selfManaged) return bad(400, markPhotoHint[kind])
   return {
     write(userId) {
       db.prepare('INSERT INTO rule_completions(tenant_id,code,owner_id,period,completed_by,completed_at) VALUES (?,?,?,?,?,?)').run(tenantId, code, owner.id, body.period, userId, now())
@@ -353,11 +353,12 @@ export async function selfHandledClientRoutes(req, res, url, user, { json, fail,
   const handledOn = body.handledOn === undefined ? todayHk() : body.handledOn
   if (!validDate(handledOn)) return fail(res, 400, '辦好日期無效'), true
   if (handledOn > todayHk()) return fail(res, 400, '辦好日期不可在今天之後'), true
-  if (plate.stopped_on && body.kind !== 'stop_renewal') return fail(res, 409, `這個牌照已標記為不再續期；如要恢復，${selfManagedCustomer(plate.customer_id) ? '請在「我的 › 聯絡我們」發訊息給我們' : '請聯絡你的顧問'}`), true
+  const selfManaged = selfManagedCustomer(plate.customer_id)
+  if (plate.stopped_on && body.kind !== 'stop_renewal') return fail(res, 409, `這個牌照已標記為不再續期；如要恢復，${selfManaged ? '請在「我的 › 線上客服」聯絡客服' : '請聯絡你的顧問'}`), true
   if (one("SELECT id FROM self_handled WHERE plate_asset_id=? AND kind=? AND status='待核對'", plate.id, body.kind)) return fail(res, 409, `已提交「${kinds[body.kind]}」，顧問核對中；如需修改請聯絡你的顧問`), true
   const photos = checkPhotos(body.photos)
   if (photos.error) return fail(res, photos.status, photos.error), true
-  const ctx = { plate, tenantId, handledOn, photoCount: photos.files.length }
+  const ctx = { plate, tenantId, handledOn, photoCount: photos.files.length, selfManaged }
   const plan = prepare[body.kind](ctx, body)
   if (plan.error) return fail(res, plan.status, plan.error), true
   const recordId = id()
@@ -371,7 +372,6 @@ export async function selfHandledClientRoutes(req, res, url, user, { json, fail,
     details.openRequests = all(`SELECT id, title, status FROM requests WHERE plate_asset_id=? AND status NOT IN ('已完成','已取消') ${services ? `AND service_code IN (${services.map(() => '?').join(',')})` : ''} ORDER BY created_at`, plate.id, ...(services || []))
     details.plateLabel = plateLabel(one('SELECT * FROM plate_assets WHERE id=?', plate.id))
     // 自管客戶自辦的事不經員工核對：直接記為已核對，不進「客戶自行辦理待核對」
-    const selfManaged = selfManagedCustomer(plate.customer_id)
     db.prepare('INSERT INTO self_handled(id,tenant_id,customer_id,plate_asset_id,kind,handled_on,details_json,status,created_by,created_by_name,created_at,reviewed_by_name,reviewed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(recordId, tenantId, plate.customer_id, plate.id, body.kind, handledOn, JSON.stringify(details), selfManaged ? '已核對' : '待核對', user.id, user.name, now(), selfManaged ? '自管客戶，不經核對' : null, selfManaged ? now() : null)
     for (const file of photos.files) db.prepare('INSERT INTO self_handled_files(id,record_id,mime,data,created_at) VALUES (?,?,?,?,?)').run(id(), recordId, file.mime, file.bytes, now())

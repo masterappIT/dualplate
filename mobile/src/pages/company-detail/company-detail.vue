@@ -37,30 +37,31 @@
               <view class="grow">
                 <view class="item-head">
                   <text class="item-name">{{ d.name }}</text>
-                  <text v-if="d.inProgress" class="pill blue" @click.stop="openProgress(d)">{{ progressText(d) }}</text>
+                  <text v-if="d.inProgress" class="pill" :class="progressTone(d)" @click.stop="openProgress(d)">{{ progressText(d) }}</text>
                   <text v-else-if="showSelfTag(d)" class="who">{{ selfHandled }}</text>
                 </view>
-                <text v-if="d.inProgress?.kind === 'light' && d.inProgress.note" class="subtle">{{ d.inProgress.note }}</text>
+                <text v-if="d.inProgress?.kind === 'light' && d.inProgress.note" class="subtle">進度：{{ d.inProgress.note }}</text>
                 <text v-if="d.code === 'hk_nar1'" class="subtle">{{ d.detail ? d.detail + ' · ' : '' }}依成立日期自動推算</text>
                 <text v-else-if="d.detail" class="subtle">{{ d.detail }}</text>
                 <text v-if="isPending(d.ownerType, d.ownerId, 'date:' + d.code)" class="pill amber pending-tag">已修改，待核對</text>
               </view>
               <picker v-if="d.editable" mode="date" :value="d.dueOn" @change="saveDate(d, $event.detail.value)">
                 <view class="date-edit">
-                  <DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" />
+                  <DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.inProgress ? 'muted' : d.level" />
                   <text class="link">修改</text>
                 </view>
               </picker>
               <view v-else-if="d.selfCompletable" class="date-edit">
-                <DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" />
+                <DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.inProgress ? 'muted' : d.level" />
                 <button class="btn-done" :disabled="completing === d.code" @click="markDone(currentCompany.id, d)">{{ completing === d.code ? '處理中…' : '已辦好' }}</button>
               </view>
               <view v-else class="date-edit">
-                <DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.level" />
+                <DueDate :date="d.dueOn" :days="d.daysLeft" :level="d.inProgress ? 'muted' : d.level" />
               </view>
             </view>
           </view>
           <text v-else class="subtle">目前沒有快到期的事項。</text>
+          <view v-if="hasInProgress" class="progress-calm">目前無須你操作；辦妥後會更新紀錄並通知你。</view>
           <view v-if="lastCompleted && lastCompleted.companyId === currentCompany.id" class="undo-bar">
             <text class="subtle">已標記 {{ lastCompleted.period }} 年度「{{ lastCompleted.name }}」辦好</text>
             <text class="link" @click="undoDone">撤銷</text>
@@ -196,7 +197,9 @@ async function deleteCompany() {
   }
 }
 const plateParts = label => String(label || '').split(' · ').filter(part => part && !part.includes('待補'))
-const progressText = d => { const p = d.inProgress; if (!p) return ''; const prefix = forMode('顧問代辦中', '我們代辦中'); if (p.kind === 'work_order') { const detail = p.status === '需要你提供資料' ? '等你補件' : clientStage(p.stage); return detail ? `${prefix} · ${detail}` : prefix } return prefix }
+const hasInProgress = computed(() => currentDeadlines.value.some(d => Boolean(d.inProgress)) && !currentDeadlines.value.some(d => d.inProgress?.kind === 'work_order' && d.inProgress.status === '需要你提供資料'))
+const progressTone = d => d.inProgress?.kind === 'work_order' && d.inProgress.status === '需要你提供資料' ? 'amber' : 'blue'
+const progressText = d => { const p = d.inProgress; if (!p) return ''; const prefix = forMode('顧問代辦中', '代辦中'); if (p.kind === 'work_order') { const detail = p.status === '需要你提供資料' ? '等你補件' : clientStage(p.stage); return detail ? `${prefix} · ${detail}` : prefix } return prefix }
 const openProgress = d => { if (d.inProgress?.kind === 'work_order') uni.navigateTo({ url: '/pages/request-detail/request-detail?id=' + encodeURIComponent(d.inProgress.requestId) }) }
 const filingWord = f => f.status === '已完成' ? (f.zeroFiling ? '零申報' : '已完成') : f.status === '已申報' ? '已申報' : f.status === '公司已註銷' ? '不需申報' : ['資料已收', '會計處理中'].includes(f.status) ? '辦理中' : '待交資料'
 const filingTone = f => ['已完成', '已申報'].includes(f.status) ? '' : f.status === '公司已註銷' ? 'gray' : f.status === '未開始' ? 'amber' : 'blue'
@@ -318,4 +321,5 @@ onShow(load)
 .rel-row:last-child{border-bottom:0;padding-bottom:0}
 .plates{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .danger-btn{width:100%;margin-top:4px;color:var(--overdue);border-color:var(--overdue)}
+.progress-calm{margin-top:12px;padding:10px 12px;border-radius:var(--r-card);background:var(--active-bg);border:1px solid #C4DCF7;color:var(--active);font-size:var(--fs-meta);line-height:1.5}
 </style>

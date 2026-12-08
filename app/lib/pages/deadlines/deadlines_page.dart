@@ -62,16 +62,26 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
     }
   }
 
+  Tone progressTone(Map item) {
+    final p = item['inProgress'];
+    return p is Map && p['kind'] == 'work_order' && p['status'] == '需要你提供資料' ? Tone.amber : Tone.blue;
+  }
+
   String progressText(Map item) {
     final p = item['inProgress'];
     if (p is! Map) return '';
-    final prefix = selfManaged ? '我們代辦中' : '顧問代辦中';
+    final prefix = selfManaged ? '代辦中' : '顧問代辦中';
     if (p['kind'] == 'work_order') {
       final detail = p['status'] == '需要你提供資料' ? '等你補件' : clientStage(p['stage']);
       return detail.isNotEmpty ? '$prefix · $detail' : prefix;
     }
-    final note = p['note'] == null ? '' : jsString(p['note']).trim();
-    return note.isNotEmpty ? '$prefix · $note' : prefix;
+    return prefix;
+  }
+
+  String progressNote(Map item) {
+    final p = item['inProgress'];
+    if (p is! Map || p['kind'] != 'light') return '';
+    return p['note'] == null ? '' : jsString(p['note']).trim();
   }
 
   void open(Object? item) {
@@ -80,7 +90,9 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
       context.push('/request-detail?id=${Uri.encodeQueryComponent(jsString(p['requestId']))}');
       return;
     }
-    if (at(item, 'ownerType') == 'company') {
+    if (at(item, 'ownerType') == 'company' && truthy(at(item, 'ownerId'))) {
+      context.push('/company-detail?id=${Uri.encodeQueryComponent(jsString(at(item, 'ownerId')))}');
+    } else if (at(item, 'ownerType') == 'company') {
       context.go('/companies');
     } else if (truthy(at(item, 'plateId'))) {
       context.push(platePath(at(item, 'plateId')));
@@ -95,7 +107,7 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
       child: PageBody(children: [
         Blocks([
           Blk(
-            Text(selfManaged ? '未來半年要辦的事，都由你自己辦；想交給我們，按「委託我們辦」。' : '未來半年要辦的事。標了「自行辦理」的由你自己辦，其他由我們在到期前安排。', style: ts(Fs.body, color: C.ink2, height: 1.6)),
+            Text(selfManaged ? '未來半年要辦的事，由你自行管理；如需代辦，可按「申請代辦」。' : '未來半年要辦的事。標了「自行辦理」的由你自己辦，其他由我們在到期前安排。', style: ts(Fs.body, color: C.ink2, height: 1.6)),
             bottom: 16,
           ),
           Blk(Wrap(spacing: 8, runSpacing: 8, children: [for (final (id, name) in deadlineFilters) Chip(name, active: filter == id, onTap: () => _set(() => filter = id))]), top: 12, bottom: 16),
@@ -108,6 +120,7 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
 
   Widget _row(Map item) {
     final pText = progressText(item);
+    final pNote = progressNote(item);
     return DetailListCard(
         onTap: () => open(item),
         child: Row(children: [
@@ -115,9 +128,10 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ListTitle(item['name'] == null ? '' : jsString(item['name'])),
               if (pText.isNotEmpty)
-                Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Pill(pText, tone: Tone.blue)))
+                Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Pill(pText, tone: progressTone(item))))
               else if (showSelfTag(item))
                 const Who(selfHandled),
+              if (pNote.isNotEmpty) ListSub('進度：$pNote'),
               ListSub(deadlineSubline(item)),
               if (pText.isEmpty && canEntrust(item))
                 Padding(
@@ -128,14 +142,18 @@ class DeadlinesPageState extends State<DeadlinesPage> with PageShow {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => context.push(entrustPath(item)),
-                      child: Text('委託我們辦 ›', style: ts(Fs.body, weight: w700, color: C.jade)),
+                      child: Text('申請代辦 ›', style: ts(Fs.body, weight: w700, color: C.jade)),
                     ),
                   ),
                 ),
             ]),
           ),
           const SizedBox(width: 12),
-          DueDate(date: item['dueOn'] is String ? item['dueOn'] as String : '', days: item['daysLeft'] is num ? (item['daysLeft'] as num).toInt() : null, level: item['level'] is String ? item['level'] as String : ''),
+          DueDate(
+            date: item['dueOn'] is String ? item['dueOn'] as String : '',
+            days: item['daysLeft'] is num ? (item['daysLeft'] as num).toInt() : null,
+            level: pText.isNotEmpty ? 'muted' : (item['level'] is String ? item['level'] as String : ''),
+          ),
         ]),
       );
   }

@@ -1,6 +1,6 @@
 import { db } from './db.js'
 
-const ACTIVE_STATUSES = ['待開始', '新要求', '進行中', '待收件', '待客戶提供', '待客戶配合']
+const ACTIVE_STATUSES = ['進行中', '待收件', '待客戶提供', '待客戶配合']
 const CLIENT_STATUS = {
   '待開始': '已收到',
   '新要求': '已收到',

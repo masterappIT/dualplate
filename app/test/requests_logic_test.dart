@@ -146,9 +146,9 @@ void main() {
     test('自管未選服務：不顯示', () => expect(form(selfManaged: true).showPrice, isFalse));
     test('自管長期委託：不顯示', () => expect((form(selfManaged: true, query: {'entrust': 'long'})..pickService('other')).showPrice, isFalse));
     test('有起價：寫參考價', () {
-      expect(priceText({'from': {'currency': 'HKD', 'amount': 120000}}), r'參考價：由 HK$ 1,200 起，實價由我們確認');
+      expect(priceText({'from': {'currency': 'HKD', 'amount': 120000}}), r'參考價：由 HK$ 1,200 起，實價以報價確認為準');
     });
-    test('沒有起價：寫由我們報價', () => expect(priceText(null), '價錢由我們報價，你同意後才開始辦'));
+    test('沒有起價：寫確認報價後才開始辦理', () => expect(priceText(null), '確認報價後才開始辦理'));
   });
 
   group('預選（從牌照或委託入口進來）', () {
@@ -258,20 +258,20 @@ void main() {
       expect(f.title, '長期委託洽談');
     });
     test('提示：自管與托管', () {
-      expect(submittedToast(true), '已提交，我們會盡快聯絡你');
+      expect(submittedToast(true), '已提交，專員會盡快聯絡你');
       expect(submittedToast(false), '已提交，顧問會盡快聯絡你');
     });
   });
 
   group('引言和提示文字', () {
     test('調整委託', () => expect(form(query: {'entrust': 'scope'}).introText, startsWith('告訴顧問想加入或取消哪些事項')));
-    test('按次委託帶項目名稱', () => expect(form(query: {'entrust': 'item', 'item': '驗車'}).introText, startsWith('交給我們辦「驗車」')));
-    test('長期委託', () => expect(form(query: {'entrust': 'long'}).introText, startsWith('提交後我們會聯絡你，了解')));
-    test('自管一般申請', () => expect(form(selfManaged: true).introText, startsWith('選擇要交給我們辦的事')));
+    test('按次委託帶項目名稱', () => expect(form(query: {'entrust': 'item', 'item': '驗車'}).introText, startsWith('申請代辦「驗車」')));
+    test('長期委託', () => expect(form(query: {'entrust': 'long'}).introText, startsWith('提交後專員會聯絡你，了解')));
+    test('自管一般申請', () => expect(form(selfManaged: true).introText, startsWith('選擇要申請代辦的事項')));
     test('托管一般申請', () => expect(form().introText, startsWith('選擇要辦的事，提交後你的顧問')));
     test('輸入框提示：調整、長期、一般各一款', () {
       expect(form(query: {'entrust': 'scope'}).placeholder, startsWith('想加入或取消哪些事項'));
-      expect(form(query: {'entrust': 'long'}).placeholder, startsWith('想交給我們的事項'));
+      expect(form(query: {'entrust': 'long'}).placeholder, startsWith('想委託代辦的事項'));
       expect(form().placeholder, '例如新車資料、希望完成的日期');
     });
   });

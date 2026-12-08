@@ -178,7 +178,7 @@ class ProfilePageState extends State<ProfilePage> with PageShow {
           ('登入手機', Text(truthy(me['phone']) ? jsString(me['phone']) : '未設定', style: numStyle(ts(Fs.body, height: 1.5)))),
           ('微信', Text(truthy(me['wechatBound']) ? '已綁定' : '未綁定', style: ts(Fs.body, height: 1.5))),
         ]),
-        note(selfManaged ? '要更改登入電郵或手機，請聯絡我們核實身份後代為更改。' : '要更改登入電郵或手機，請聯絡你的顧問核實身份後代為更改。'),
+        note(selfManaged ? '要更改登入電郵或手機，請按「我的 › 線上客服」聯絡客服核實身份後更改。' : '要更改登入電郵或手機，請聯絡你的顧問核實身份後代為更改。'),
       ]),
       section('修改密碼'),
       card([

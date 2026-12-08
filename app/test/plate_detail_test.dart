@@ -579,7 +579,7 @@ void main() {
     testWidgets('自管：三個選項的文字', (tester) async {
       await open(tester, mode: '自管');
       await tapText(tester, '有變動？');
-      expect(find.text('交給我們辦'), findsOneWidget);
+      expect(find.text('申請代辦'), findsOneWidget);
       expect(find.text('我們報價，你同意後才開始'), findsOneWidget);
       await pickSheet(tester, '取消');
       await finish(tester);

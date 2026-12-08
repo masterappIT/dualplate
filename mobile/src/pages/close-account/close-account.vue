@@ -29,7 +29,7 @@
           <wd-radio-group v-model="reason" shape="dot">
             <wd-radio v-for="item in info.reasons" :key="item" :value="item">{{ item }}</wd-radio>
           </wd-radio-group>
-          <textarea v-if="reason === '其他'" v-model="reasonText" class="field other" maxlength="200" placeholder="請告訴我們原因（最多 200 字）" />
+          <textarea v-if="reason === '其他'" v-model="reasonText" class="field other" maxlength="200" placeholder="請填寫原因（最多 200 字）" />
         </view>
         <text class="section-title">確認身份</text>
         <view class="card">

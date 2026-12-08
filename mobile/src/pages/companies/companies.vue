@@ -111,10 +111,16 @@ const data = ref({ groups: [], ungrouped: [] })
 const loaded = ref(false)
 const keyword = ref('')
 
-const levelRank = { overdue: 0, due: 1, upcoming: 2, ok: 3 }
+const levelRank = { overdue: 0, due: 1, upcoming: 3, ok: 4 }
 const jurShort = c => c.jurisdiction === '香港' && c.companyType === '無限公司' ? '香港無限' : `${c.jurisdiction}公司`
 const plateParts = label => String(label || '').split(' · ').filter(part => part && !part.includes('待補'))
 const dueSummary = d => {
+  if (d.inProgress) {
+    const prefix = selfManagedMode.value ? '代辦中' : '顧問代辦中'
+    if (d.inProgress.kind === 'work_order' && d.inProgress.status === '需要你提供資料') return `${prefix} · 等你補件`
+    if (d.inProgress.kind === 'light' && d.inProgress.note) return `${prefix} · ${d.inProgress.note}`
+    return prefix
+  }
   if (d.daysLeft === 0) return '今天到期'
   if (typeof d.daysLeft === 'number' && d.daysLeft < 0) return `已過期 ${Math.abs(d.daysLeft)} 天`
   if (typeof d.daysLeft === 'number') return `${d.daysLeft} 天後到期`
@@ -122,14 +128,29 @@ const dueSummary = d => {
 }
 
 function summarizeDeadlines(deadlines, undated) {
-  const sorted = (deadlines || []).slice().sort((a, b) => (levelRank[a.level] ?? 9) - (levelRank[b.level] ?? 9) || String(a.dueOn || '').localeCompare(String(b.dueOn || '')))
-  const overdue = sorted.filter(d => d.level === 'overdue').length
-  const due = sorted.filter(d => d.level === 'due').length
-  const urgent = overdue ? { tone: 'red', text: `已逾期 ${overdue} 項` } : due ? { tone: 'amber', text: `${due} 項快到期` } : null
-  const toneClass = overdue ? 'is-overdue' : due ? 'is-due' : 'is-ok'
-  const footTone = sorted[0]?.level === 'overdue' ? 'red' : sorted[0]?.level === 'due' ? 'amber' : 'neutral'
-  const rank = overdue ? 0 : due ? 1 : (undated || []).length ? 2 : 3
-  return { nextDeadline: sorted[0] || null, undatedCount: (undated || []).length, urgent, toneClass, footTone, rank }
+  const rankOf = d => {
+    if (d.inProgress) return d.inProgress.kind === 'work_order' && d.inProgress.status === '需要你提供資料' ? 1 : 2
+    return levelRank[d.level] ?? 9
+  }
+  const sorted = (deadlines || []).slice().sort((a, b) => rankOf(a) - rankOf(b) || String(a.dueOn || '').localeCompare(String(b.dueOn || '')))
+  const overdue = sorted.filter(d => d.level === 'overdue' && !d.inProgress).length
+  const due = sorted.filter(d => d.level === 'due' && !d.inProgress).length
+  const inProgressCount = sorted.filter(d => Boolean(d.inProgress)).length
+  const prefix = selfManagedMode.value ? '代辦中' : '顧問代辦中'
+  const urgent = overdue
+    ? { tone: 'red', text: `已逾期 ${overdue} 項`, needsAction: true }
+    : due
+      ? { tone: 'amber', text: `${due} 項快到期`, needsAction: true }
+      : inProgressCount
+        ? { tone: 'blue', text: inProgressCount === 1 ? prefix : `${inProgressCount} 項代辦中`, needsAction: false }
+        : null
+  const toneClass = overdue ? 'is-overdue' : due ? 'is-due' : inProgressCount ? 'is-progress' : 'is-ok'
+  const first = sorted[0] || null
+  const footTone = first?.inProgress
+    ? (first.inProgress.kind === 'work_order' && first.inProgress.status === '需要你提供資料' ? 'amber' : 'blue')
+    : first?.level === 'overdue' ? 'red' : first?.level === 'due' ? 'amber' : 'neutral'
+  const rank = overdue ? 0 : due ? 1 : inProgressCount ? 2 : (undated || []).length ? 3 : 4
+  return { nextDeadline: first, undatedCount: (undated || []).length, urgent, toneClass, footTone, rank }
 }
 
 const orderedGroups = computed(() => (data.value.groups || []).map(g => {
@@ -138,7 +159,7 @@ const orderedGroups = computed(() => (data.value.groups || []).map(g => {
   return { ...g, members, plates: g.plates || [], ...summary }
 }).sort((a, b) => a.rank - b.rank))
 
-const overdueGroupCount = computed(() => orderedGroups.value.filter(g => g.urgent).length)
+const overdueGroupCount = computed(() => orderedGroups.value.filter(g => g.urgent?.needsAction).length)
 
 const ungroupedList = computed(() => (data.value.ungrouped || []).map(c => ({
   ...c,
@@ -202,10 +223,12 @@ onShow(load)
 .dossier-card:active{transform:scale(.988);box-shadow:0 2px 8px rgba(11,59,48,.05)}
 .dossier-card.is-overdue{border-color:rgba(194,54,42,.22)}
 .dossier-card.is-due{border-color:rgba(196,122,0,.24)}
+.dossier-card.is-progress{border-color:rgba(45,99,166,.22)}
 
 .dossier-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:linear-gradient(135deg,#FAFAF7 0%,#F1F6F3 100%);border-bottom:1px solid rgba(11,59,48,.06)}
 .dossier-card.is-overdue .dossier-head{background:linear-gradient(135deg,#FFF9F8 0%,#FDF0EE 100%)}
 .dossier-card.is-due .dossier-head{background:linear-gradient(135deg,#FFFDF7 0%,#FDF5E4 100%)}
+.dossier-card.is-progress .dossier-head{background:linear-gradient(135deg,#F8FBFF 0%,#EAF2FC 100%)}
 .plate-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;flex:1}
 .more-badge{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 7px;border-radius:99px;background:rgba(11,59,48,.08);color:var(--jade-deep);font-size:11px;font-weight:700}
 .group-fallback{font-size:var(--fs-body);font-weight:700;color:var(--jade-deep)}
@@ -232,16 +255,20 @@ onShow(load)
 .dossier-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 12px 12px;padding:9px 12px;border-radius:10px;background:var(--paper)}
 .dossier-foot.red{background:var(--overdue-bg)}
 .dossier-foot.amber{background:var(--due-bg)}
+.dossier-foot.blue{background:var(--active-bg)}
 .foot-left{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
 .foot-dot{width:6px;height:6px;border-radius:99px;background:var(--ink-3);flex-shrink:0}
 .foot-dot.red{background:var(--overdue)}
 .foot-dot.amber{background:var(--due)}
+.foot-dot.blue{background:var(--active)}
 .foot-text{font-size:var(--fs-meta);font-weight:700;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dossier-foot.red .foot-text{color:var(--overdue)}
 .dossier-foot.amber .foot-text{color:var(--due)}
+.dossier-foot.blue .foot-text{color:var(--active)}
 .foot-arrow{font-size:14px;font-weight:700;color:var(--ink-3);flex-shrink:0}
 .dossier-foot.red .foot-arrow{color:var(--overdue)}
 .dossier-foot.amber .foot-arrow{color:var(--due)}
+.dossier-foot.blue .foot-arrow{color:var(--active)}
 
 .empty-library{text-align:center;padding:24px 16px}.empty-btn{margin-top:14px}
 </style>

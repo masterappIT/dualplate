@@ -190,7 +190,7 @@ class SelfChangePageState extends State<SelfChangePage> {
       if (f.loaded && f.pendingHere)
         Blk(_warn('已提交「${f.kindName}」，顧問核對中', '核對完成前不能再提交同一類更新；如需修改請聯絡你的顧問。'), bottom: 12)
       else if (f.loaded && f.stopped)
-        Blk(_warn('這個牌照已標記為不再續期', '如要恢復，${forMode('請聯絡你的顧問', '請按「我的 › 線上客服」問我們')}。'), bottom: 12)
+        Blk(_warn('這個牌照已標記為不再續期', '如要恢復，${forMode('請聯絡你的顧問', '請按「我的 › 線上客服」聯絡客服')}。'), bottom: 12)
       else if (f.loaded) ...[
         if (f.showCardUpload) _card(_cardUpload()),
         if (f.kind == 'vehicle_change') ...[_card(_vehicleInfo()), _card(_vehicleDates())],
@@ -394,7 +394,7 @@ class SelfChangePageState extends State<SelfChangePage> {
         Blk(_input('card.crossing', f.cardText['crossing']!, '例如 港珠澳大橋', (x) => f.cardText['crossing'] = x)),
         _label('新禁區紙到期日（可不填）'),
         Blk(_date(f.cardText['crpExpiresOn']!, '選擇到期日', (x) => f.cardText['crpExpiresOn'] = x, clear: true, onClear: () => f.cardText['crpExpiresOn'] = '')),
-        _sub(forMode('口岸改變後，海關及邊檢備案可能要重辦，你的顧問會跟進。', '口岸改變後，海關及邊檢備案可能要重辦，請留意；需要幫忙可交給我們辦。'), top: 12),
+        _sub(forMode('口岸改變後，海關及邊檢備案可能要重辦，你的顧問會跟進。', '口岸改變後，海關及邊檢備案可能要重辦，請留意；如需協助可申請代辦。'), top: 12),
       ];
 
   List<Blk> _company() => [
@@ -424,7 +424,7 @@ class SelfChangePageState extends State<SelfChangePage> {
           ]),
           top: 8,
         ),
-        _sub('標記後這一期不再提醒；請附上${markProof[f.kind]}相片${forMode('，顧問會再核對', '作記錄')}。', top: 12),
+        _sub('標記後這一期不再提醒；${forMode('請附上${markProof[f.kind]}相片，顧問會再核對', '可選擇附上${markProof[f.kind]}相片留底')}。', top: 12),
       ];
 
   List<Blk> _stop() => [
@@ -446,7 +446,7 @@ class SelfChangePageState extends State<SelfChangePage> {
         _label(f.kind == 'stop_renewal' ? '決定日期' : '辦好日期', top: 0),
         Blk(_date(f.handledOn, f.handledOn, (x) => f.handledOn = x, end: f.today)),
         if (f.kind != 'stop_renewal') ...[
-          _label('${f.photoLabel}（${f.marking ? '必須' : '可選'}，最多 6 張）'),
+          _label('${f.photoLabel}（${f.photoRequired ? '必須' : '可選'}，最多 6 張）'),
           Blk(Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (i, p) in photos.indexed)
               GestureDetector(

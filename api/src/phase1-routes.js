@@ -213,7 +213,7 @@ export async function phase1Routes(req, res, url, user, h) {
     db.prepare('INSERT INTO tracked_items(tenant_id,owner_type,owner_id,code,expires_on,notes,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_type,owner_id,code) DO UPDATE SET expires_on=excluded.expires_on,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(tenant, body.ownerType, body.ownerId, body.code, body.expiresOn || null, clean(body.notes, 1000), user.id, now())
     if (body.expiresOn && clearProgress({ tenantId: tenant, ownerType: body.ownerType, ownerId: body.ownerId, code: body.code })) {
       const cust = item.customer_id && one('SELECT id,is_self FROM customers WHERE id=? AND tenant_id=?', item.customer_id, tenant)
-      if (cust && !cust.is_self) notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：已完成`, body: `新到期日已更新為 ${body.expiresOn}。`, link: body.ownerType === 'plate' ? `/pages/plate-detail/plate-detail?id=${body.ownerId}` : body.ownerType === 'company' ? '/pages/companies/companies' : '/pages/deadlines/deadlines', dedupeKey: `progress-done:${body.ownerType}:${body.ownerId}:${body.code}:${body.expiresOn}` })
+      if (cust && !cust.is_self) notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：已完成`, body: `新到期日已更新為 ${body.expiresOn}。`, link: body.ownerType === 'plate' ? `/pages/plate-detail/plate-detail?id=${body.ownerId}` : body.ownerType === 'company' ? `/pages/company-detail/company-detail?id=${encodeURIComponent(body.ownerId)}` : '/pages/deadlines/deadlines', dedupeKey: `progress-done:${body.ownerType}:${body.ownerId}:${body.code}:${body.expiresOn}` })
     }
     return send(200, one('SELECT * FROM tracked_items WHERE tenant_id=? AND owner_type=? AND owner_id=? AND code=?', tenant, body.ownerType, body.ownerId, body.code))
   }
@@ -260,7 +260,7 @@ export async function phase1Routes(req, res, url, user, h) {
     const cust = item.customer_id && one('SELECT id,is_self FROM customers WHERE id=? AND tenant_id=?', item.customer_id, tenant)
     if (cust && !cust.is_self) {
       const ownerLabel = ownerType === 'plate' ? [item.mainland_plate, item.local_plate].filter(Boolean).join(' · ') : ownerType === 'company' ? (item.name || item.name_en || '') : ownerType === 'vehicle' ? (item.plate || '') : (item.name || '')
-      const link = ownerType === 'plate' ? `/pages/plate-detail/plate-detail?id=${ownerId}` : ownerType === 'company' ? '/pages/companies/companies' : '/pages/deadlines/deadlines'
+      const link = ownerType === 'plate' ? `/pages/plate-detail/plate-detail?id=${ownerId}` : ownerType === 'company' ? `/pages/company-detail/company-detail?id=${encodeURIComponent(ownerId)}` : '/pages/deadlines/deadlines'
       notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：顧問已開始辦理`, body: [ownerLabel, note || '我們正在為你處理，辦妥後會再通知你。'].filter(Boolean).join(' · '), link, dedupeKey: `progress:${ownerType}:${ownerId}:${code}:${period}` })
     }
     const row = one('SELECT * FROM deadline_progress WHERE tenant_id=? AND owner_type=? AND owner_id=? AND code=? AND period=?', tenant, ownerType, ownerId, code, period)
@@ -278,7 +278,7 @@ export async function phase1Routes(req, res, url, user, h) {
       const cleared = clearProgress({ tenantId: tenant, ownerType: rule.scope, ownerId: body.ownerId, code: rule.code, period: body.period }) || clearProgress({ tenantId: tenant, ownerType: rule.scope, ownerId: body.ownerId, code: rule.code, period: '' })
       if (cleared && item.customer_id) {
         const cust = one('SELECT id,is_self FROM customers WHERE id=? AND tenant_id=?', item.customer_id, tenant)
-        if (cust && !cust.is_self) notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：已完成`, body: `${body.period} 期已辦妥。`, link: rule.scope === 'plate' ? `/pages/plate-detail/plate-detail?id=${body.ownerId}` : rule.scope === 'company' ? '/pages/companies/companies' : '/pages/deadlines/deadlines', dedupeKey: `progress-done:${rule.scope}:${body.ownerId}:${rule.code}:${body.period}` })
+        if (cust && !cust.is_self) notify({ tenantId: tenant, customerId: cust.id, kind: 'deadline_progress', title: `${rule.name}：已完成`, body: `${body.period} 期已辦妥。`, link: rule.scope === 'plate' ? `/pages/plate-detail/plate-detail?id=${body.ownerId}` : rule.scope === 'company' ? `/pages/company-detail/company-detail?id=${encodeURIComponent(body.ownerId)}` : '/pages/deadlines/deadlines', dedupeKey: `progress-done:${rule.scope}:${body.ownerId}:${rule.code}:${body.period}` })
       }
     }
     else db.prepare('DELETE FROM rule_completions WHERE tenant_id=? AND code=? AND owner_id=? AND period=?').run(tenant, rule.code, body.ownerId, body.period)

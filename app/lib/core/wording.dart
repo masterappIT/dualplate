@@ -59,7 +59,7 @@ String requestTone(Object? status) => const {'需要你提供資料': 'amber', '
 // 工單步驟名是寫給員工看的（「客戶提供……」），客戶端改成對客戶說話
 String clientStage(Object? stage) {
   final text = truthy(stage) ? jsString(stage) : '';
-  if (text.isEmpty || text == '待內部受理') return isSelfManaged() ? '等待我們受理' : '等待顧問受理';
+  if (text.isEmpty || text == '待內部受理') return isSelfManaged() ? '等待受理' : '等待顧問受理';
   if (text == '交付') return '已完成交付';
   return text.replaceFirst(RegExp(r'^客戶'), '等你');
 }

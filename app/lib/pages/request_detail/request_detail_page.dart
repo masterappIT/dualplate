@@ -58,8 +58,6 @@ class RequestDetailPageState extends State<RequestDetailPage> with PageShow {
     if (mounted) showToast(context, text);
   }
 
-  String a(String text) => adv(text, selfManaged);
-
   Future<void> load() async {
     if (requestId.isEmpty) return;
     try {
@@ -131,7 +129,7 @@ class RequestDetailPageState extends State<RequestDetailPage> with PageShow {
   Future<void> cancelRequest() async {
     final pick = await choose(context, '為甚麼要取消？（選填）', cancelReasons, cancel: '返回');
     if (pick < 0 || !mounted) return;
-    if (await ask(context, title: '取消這個委託？', msg: '取消後我們不會再跟進；之後如有需要，可以重新提交。', ok: '取消委託', cancel: '返回', danger: true) != 'confirm') return;
+    if (await ask(context, title: '取消這個委託？', msg: '取消後不會再跟進；之後如有需要，可以重新提交。', ok: '取消委託', cancel: '返回', danger: true) != 'confirm') return;
     try {
       await api('/my/requests/$requestId/cancel', 'POST', cancelBody(pick));
       await load();
@@ -186,7 +184,7 @@ class RequestDetailPageState extends State<RequestDetailPage> with PageShow {
       if (files.isNotEmpty)
         Blk(_filesCard(i), bottom: 12)
       else if (upload)
-        Blk(CardBox(margin: EdgeInsets.zero, padding: EdgeInsets.zero, child: Empty(a('還沒有上傳文件。顧問收妥後會在這裏標示「已收妥」。'))), bottom: 12),
+        Blk(CardBox(margin: EdgeInsets.zero, padding: EdgeInsets.zero, child: Empty(selfManaged ? '還沒有上傳文件。核對無誤後會在這裏標示「已收妥」。' : '還沒有上傳文件。顧問收妥後會在這裏標示「已收妥」。')), bottom: 12),
       Blk(const SectionTitle('更新紀錄', bare: true), top: 28, bottom: 12),
       Blk(_activitiesCard(activities), bottom: 12),
       Blk(
@@ -279,7 +277,7 @@ class RequestDetailPageState extends State<RequestDetailPage> with PageShow {
                   ),
               ]),
             ),
-          Padding(padding: const EdgeInsets.only(top: 8), child: Subtle(a('可直接拍照或上傳 PDF；不方便的話，也可以交給你的顧問。'))),
+          Padding(padding: const EdgeInsets.only(top: 8), child: Subtle(selfManaged ? '可直接拍照或上傳 PDF；不方便的話，也可以透過線上客服提供。' : '可直接拍照或上傳 PDF；不方便的話，也可以交給你的顧問。')),
         ]),
       );
 

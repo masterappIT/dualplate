@@ -43,11 +43,16 @@
 
     <text class="link all-deadlines" @click="goDeadlines">查看全部到期日 ›</text>
 
-    <view v-if="data.activeRequests.length">
-      <view class="section-head"><text class="section-title">辦理中</text><text class="link" @click="goMe">全部 ›</text></view>
+    <view v-if="data.activeRequests.length || lightInProgress.length">
+      <view class="section-head"><text class="section-title">辦理中</text><text class="link" @click="data.activeRequests.length ? goMe() : goDeadlines()">全部 ›</text></view>
       <view v-for="item in data.activeRequests.slice(0,3)" :key="item.id" class="list-card" @click="openRequest(item.id)">
         <view class="row"><text class="list-title grow">{{ item.title }}</text><text class="pill" :class="requestTone(item.status)">{{ item.status }}</text></view>
         <view class="req-meta"><PlateChip v-if="item.plate" :plate="item.plate" region="內地" size="sm" /><text class="list-sub">{{ clientStage(item.stage) }}</text></view>
+      </view>
+      <view v-for="item in lightInProgress.slice(0,5)" :key="'lp-'+item.ownerType+item.ownerId+item.code+(item.period||'')" class="list-card" @click="openLightProgress(item)">
+        <view class="row"><text class="list-title grow">{{ item.name }}</text><text class="pill blue">{{ selfManaged ? '代辦中' : '顧問代辦中' }}</text></view>
+        <text v-if="item.ownerLabel" class="list-sub">{{ item.ownerLabel }}</text>
+        <text v-if="item.inProgress?.note" class="list-sub">進度：{{ item.inProgress.note }}</text>
       </view>
     </view>
     <button v-if="!selfManaged" class="btn-line new-request" @click="newRequest">請顧問幫我辦</button>
@@ -76,6 +81,7 @@ async function load(){user.value=getUser();if(!user.value)return uni.navigateTo(
 // 通知只有兩類要客戶動手：文件需重交、自辦更新被顧問退回；辦理進度、到期、改回等只是告知，留在鈴鐺
 const actionNotices=new Set(['attachment','self_handled_returned'])
 const clientAction=item=>['due','overdue'].includes(item.level)&&(item.handledBy==='you'||item.code==='crossing_90')
+const lightInProgress=computed(()=>(data.value.deadlines||[]).filter(d=>d.inProgress?.kind==='light'))
 const todoList=computed(()=>[
   ...data.value.todos.map((t,i)=>({key:'t'+i,title:t.title,subtitle:t.subtitle,requestId:t.requestId,urgent:true})),
   ...data.value.deadlines.filter(clientAction).map(d=>{
@@ -96,6 +102,7 @@ function newRequest(){startRequest('')}
 function addPlate(){uni.navigateTo({url:'/pages/plate-create/plate-create'})}
 // Company items open the company list; plate and vehicle items open their plate.
 function openDeadline(item){if(item.ownerType==='company')goCompanies();else if(item.plateId)openPlate(item.plateId);else goDeadlines()}
+function openLightProgress(item){if(item.ownerType==='company'&&item.ownerId)uni.navigateTo({url:'/pages/company-detail/company-detail?id='+encodeURIComponent(item.ownerId)});else openDeadline(item)}
 onShow(load)
 </script>
 <style scoped>

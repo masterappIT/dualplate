@@ -215,15 +215,16 @@ const _pillColors = {
 Tone toneOf(String? name) => switch (name) { 'amber' => Tone.amber, 'gray' => Tone.gray, 'red' => Tone.red, 'blue' => Tone.blue, _ => Tone.green };
 
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.tone = Tone.green});
+  const Pill(this.text, {super.key, this.tone = Tone.green, this.bg});
   final String text;
   final Tone tone;
+  final Color? bg;
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = _pillColors[tone]!;
+    final (defaultBg, fg) = _pillColors[tone]!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(R.pill)),
+      decoration: BoxDecoration(color: bg ?? defaultBg, borderRadius: BorderRadius.circular(R.pill)),
       child: SizedBox(height: 18, child: Center(widthFactor: 1, child: Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: ts(Fs.cap, weight: w700, color: fg, height: 18 / Fs.cap)))),
     );
   }

@@ -3,7 +3,7 @@
     <!-- 客戶自行辦理後更新資料（docs/tasks/self-handled-changes-design.md）：資料立即生效，顧問整件核對 -->
     <text class="intro">{{ intro }}</text>
     <view v-if="loaded && pendingHere" class="list-card warn-card"><text class="list-title">已提交「{{ kindName }}」，顧問核對中</text><text class="list-sub">核對完成前不能再提交同一類更新；如需修改請聯絡你的顧問。</text></view>
-    <view v-else-if="loaded && form.stoppedOn && kind!=='stop_renewal'" class="list-card warn-card"><text class="list-title">這個牌照已標記為不再續期</text><text class="list-sub">如要恢復，{{ forMode('請聯絡你的顧問','請按「我的 › 線上客服」問我們') }}。</text></view>
+    <view v-else-if="loaded && form.stoppedOn && kind!=='stop_renewal'" class="list-card warn-card"><text class="list-title">這個牌照已標記為不再續期</text><text class="list-sub">如要恢復，{{ forMode('請聯絡你的顧問','請按「我的 › 線上客服」聯絡客服') }}。</text></view>
     <template v-else-if="loaded">
       <!-- 新批文卡：換車、續期、換司機都會換一張新卡 -->
       <view v-if="kind!=='stop_renewal'&&!marking" class="card">
@@ -72,7 +72,7 @@
         <text class="field-label">新批文卡上的通行口岸（必填）</text><input class="field" v-model="cardText.crossing" placeholder="例如 港珠澳大橋"/>
         <text class="field-label">新禁區紙到期日（可不填）</text>
         <view class="row"><picker class="grow" mode="date" :value="cardText.crpExpiresOn" @change="cardText.crpExpiresOn=$event.detail.value"><view class="field picker" :class="{placeholder:!cardText.crpExpiresOn}"><text>{{ cardText.crpExpiresOn || '選擇到期日' }}</text><text class="chev">›</text></view></picker><text v-if="cardText.crpExpiresOn" class="link" @click="cardText.crpExpiresOn=''">清除</text></view>
-        <text class="subtle mark-hint">{{ forMode('口岸改變後，海關及邊檢備案可能要重辦，你的顧問會跟進。','口岸改變後，海關及邊檢備案可能要重辦，請留意；需要幫忙可交給我們辦。') }}</text>
+        <text class="subtle mark-hint">{{ forMode('口岸改變後，海關及邊檢備案可能要重辦，你的顧問會跟進。','口岸改變後，海關及邊檢備案可能要重辦，請留意；如需協助可申請代辦。') }}</text>
       </view>
       <!-- 商號／內承單位變更 -->
       <view v-if="kind==='company_change'" class="card">
@@ -91,7 +91,7 @@
       <view v-if="marking" class="card">
         <text class="step-title">{{ mark.name }}</text>
         <view class="kv mark-facts"><template v-if="mark.label"><text class="k">項目</text><text class="v">{{ mark.label }}</text></template><text class="k">到期日</text><text class="v num">{{ mark.dueOn || '—' }}</text></view>
-        <text class="subtle mark-hint">標記後這一期不再提醒；請附上{{ markProof[kind] }}相片{{ forMode('，顧問會再核對','作記錄') }}。</text>
+        <text class="subtle mark-hint">標記後這一期不再提醒；{{ selfManaged ? `可選擇附上${markProof[kind]}相片留底` : `請附上${markProof[kind]}相片，顧問會再核對` }}。</text>
       </view>
 
       <!-- 不再續期 -->
@@ -107,7 +107,7 @@
         <text class="field-label first">{{ kind==='stop_renewal' ? '決定日期' : '辦好日期' }}</text>
         <picker mode="date" :value="handledOn" :end="today" @change="handledOn=$event.detail.value"><view class="field picker"><text class="num">{{ handledOn }}</text><text class="chev">›</text></view></picker>
         <template v-if="kind!=='stop_renewal'">
-          <text class="field-label">{{ photoLabel }}（{{ marking ? '必須' : '可選' }}，最多 6 張）</text>
+          <text class="field-label">{{ photoLabel }}（{{ photoRequired ? '必須' : '可選' }}，最多 6 張）</text>
           <view class="photos"><image v-for="(p,index) in photos" :key="index" class="thumb" :src="p.path" mode="aspectFill" @click="viewPhoto(index)"/><view v-if="photos.length<6" class="thumb add" @click="addPhoto"><text>＋</text></view></view>
           <text v-if="photos.length" class="subtle">點相片可放大或移除。</text>
         </template>
@@ -127,14 +127,15 @@ import { useChoice,useConfirm } from '../../lib/choice'
 const { sheet,choose,onSelect,onClose }=useChoice(),confirmBox=useConfirm()
 import { ref,computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { api,cardPhoto,forgetCardOriginal,forMode,safeDecode } from '../../lib/api'
+import { api,cardPhoto,forgetCardOriginal,forMode,isSelfManaged,safeDecode } from '../../lib/api'
 import { pickImage } from '../../lib/pick-image'
 import CardCapture from '../../components/CardCapture.vue'
 const names={vehicle_change:'自行換車',renewal:'自行續期',driver_change:'自行換司機',stop_renewal:'不再續期',inspection_done:'自行驗車',filing_done:'自行備案',tax_paid:'自行繳交行車稅',crossing_change:'自行口岸變更',company_change:'自行商號變更',replacement:'自行補領'}
 // 驗車、新批文備案只是標記一期辦好，不用拍新批文卡
 const cardText=ref({crossing:'',crpExpiresOn:'',company:'',contractor:'',serial:'',cardNumber:''}),before=ref({})
 const markProof={inspection_done:'檢驗標誌或檢驗結果',filing_done:'備案回執',tax_paid:'行車稅繳費收據'},markDoing={inspection_done:'驗車',filing_done:'新批文備案',tax_paid:'繳交澳門行車稅'}
-const marking=computed(()=>!!markProof[kind.value]),mark=ref({period:'',name:'',label:'',dueOn:''})
+const selfManaged=isSelfManaged()
+const marking=computed(()=>!!markProof[kind.value]),photoRequired=computed(()=>marking.value&&!selfManaged),mark=ref({period:'',name:'',label:'',dueOn:''})
 const capture=ref(null),plateId=ref(''),kind=ref('vehicle_change'),form=ref({}),loaded=ref(false),busy=ref(false),submitting=ref(false),uploaded=ref({})
 const todayIso=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 const today=todayIso(),handledOn=ref(today)
@@ -144,7 +145,7 @@ const kindName=computed(()=>names[kind.value])
 const pendingHere=computed(()=>(form.value.pending||[]).includes(kind.value))
 const localName=computed(()=>form.value.route==='粵澳'?'澳門':'香港')
 const doing={vehicle_change:'換車',renewal:'續期',driver_change:'換司機',crossing_change:'口岸變更',company_change:'商號變更',replacement:'補領'}
-const intro=computed(()=>marking.value?`你自己辦好了${markDoing[kind.value]}？在這裏標記，資料立即生效${forMode('，你的顧問會再核對','')}。`:kind.value==='stop_renewal'?'決定不再續期這個兩地牌（例如已賣車、放棄指標）？告訴我們，停止到期提醒。':`你自己辦好了${doing[kind.value]}？在這裏一次更新，資料立即生效${forMode('，你的顧問會再核對','')}。自行辦理的變更，請在辦好後 7 天內更新。`)
+const intro=computed(()=>marking.value?`你自己辦好了${markDoing[kind.value]}？在這裏標記，資料立即生效${forMode('，你的顧問會再核對','')}。`:kind.value==='stop_renewal'?forMode('決定不再續期這個兩地牌（例如已賣車、放棄指標）？告訴我們，停止到期提醒。','決定不再續期這個兩地牌（例如已賣車、放棄指標）？標記後將停止到期提醒。'):`你自己辦好了${doing[kind.value]}？在這裏一次更新，資料立即生效${forMode('，你的顧問會再核對。自行辦理的變更，請在辦好後 7 天內更新。','。')}`)
 const cardHint=computed(()=>({crossing_change:'拍下新卡正面，系統會讀出新的通行口岸。',company_change:'拍下新卡正面，系統會讀出新的商號和內承單位。',replacement:forMode('拍下補領的新卡，顧問會對照核對。','拍下補領的新卡。'),vehicle_change:forMode('換車後批文卡上的港澳車牌會改變，請拍下新卡正反面，顧問會對照核對。','換車後批文卡上的港澳車牌會改變，請拍下新卡正反面。'),renewal:'拍下新卡，系統會讀出新的有效期，填在下面。',driver_change:forMode('新卡背面列出駕駛人，請拍下正反面，顧問會對照核對。','新卡背面列出駕駛人，請拍下正反面。')}[kind.value]))
 const photoLabel=computed(()=>({crossing_change:'新禁區紙相片',company_change:'公司變更證明相片',replacement:'補領證明相片',vehicle_change:'新車行車證、保險單相片',renewal:'新證件相片（例如香港許可證）',driver_change:'新司機證件相片',inspection_done:'檢驗標誌或檢驗結果相片',filing_done:'備案回執相片',tax_paid:'行車稅繳費收據相片'}[kind.value]))
 const submitText=computed(()=>kind.value==='stop_renewal'?'確認不再續期':marking.value?'標記已辦好':'提交更新')
@@ -191,7 +192,7 @@ function problem(){
   if(kind.value==='crossing_change'&&!cardText.value.crossing.trim())return'請填寫新的通行口岸'
   if(kind.value==='company_change'&&!cardText.value.company.trim()&&!cardText.value.contractor.trim())return'請填寫新的商號或內承單位'
   if(kind.value==='replacement'&&!cardText.value.serial.trim())return'請填寫新卡的卡面流水號'
-  if(marking.value&&!photos.value.length)return '請附上'+markProof[kind.value]+'相片'
+  if(photoRequired.value&&!photos.value.length)return '請附上'+markProof[kind.value]+'相片'
   return''
 }
 async function submit(){

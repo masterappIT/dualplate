@@ -108,11 +108,20 @@ class IndexPageState extends State<IndexPage> with PageShow {
     }
   }
 
+  void openLightProgress(Map item) {
+    if (at(item, 'ownerType') == 'company' && truthy(at(item, 'ownerId'))) {
+      context.push('/company-detail?id=${Uri.encodeQueryComponent(jsString(at(item, 'ownerId')))}');
+    } else {
+      openDeadline(item);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final todos = todoList(data, notices);
     final plates = listOf(data['plates']);
     final requests = listOf(data['activeRequests']);
+    final lightInProgress = listOf(data['deadlines']).where((d) => at(at(d, 'inProgress'), 'kind') == 'light').toList();
     final pending = at(data['counts'], 'pending');
     return AppPage(
       title: '車牌管家',
@@ -160,10 +169,18 @@ class IndexPageState extends State<IndexPage> with PageShow {
               onTap: () => context.push('/deadlines'),
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('查看全部到期日 ›', textAlign: TextAlign.center, style: ts(Fs.body, weight: w700, color: C.jade))),
             )),
-            if (requests.isNotEmpty)
+            if (requests.isNotEmpty || lightInProgress.isNotEmpty)
               ...wrapBlk([
-                Blk(SectionRow(title: '辦理中', trailing: LinkText('全部 ›', onTap: () => context.go('/me'))), top: 28, bottom: 12),
+                Blk(
+                  SectionRow(
+                    title: '辦理中',
+                    trailing: LinkText('全部 ›', onTap: () => requests.isNotEmpty ? context.go('/me') : context.push('/deadlines')),
+                  ),
+                  top: 28,
+                  bottom: 12,
+                ),
                 for (final item in requests.take(3)) Blk(_requestCard(item), bottom: 12),
+                for (final item in lightInProgress.take(5)) Blk(_lightProgressCard(item as Map), bottom: 12),
               ]),
             if (!selfManaged) Blk(Btn('請顧問幫我辦', kind: BtnKind.line, expand: true, onTap: () => context.push(requestPath(''))), top: 16),
           ]),
@@ -307,6 +324,23 @@ class IndexPageState extends State<IndexPage> with PageShow {
           ]),
         ]),
       );
+
+  Widget _lightProgressCard(Map item) {
+    final note = truthy(at(at(item, 'inProgress'), 'note')) ? jsString(at(at(item, 'inProgress'), 'note')).trim() : '';
+    final owner = truthy(item['ownerLabel']) ? jsString(item['ownerLabel']) : '';
+    return DetailListCard(
+      onTap: () => openLightProgress(item),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: ListTitle(shown(item['name']))),
+          const SizedBox(width: 12),
+          Pill(selfManaged ? '代辦中' : '顧問代辦中', tone: Tone.blue),
+        ]),
+        if (owner.isNotEmpty) ListSub(owner),
+        if (note.isNotEmpty) ListSub('進度：$note'),
+      ]),
+    );
+  }
 }
 
 int? _int(Object? v) => v is num && v.isFinite ? v.toInt() : null;

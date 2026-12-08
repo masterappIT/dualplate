@@ -63,8 +63,14 @@ String deadlineSummary(J summary) {
   final list = deadlineList(summary), undated = undatedList(summary);
   final gap = undated.isNotEmpty ? '${undated.length} 項未填日期' : '';
   if (list.isEmpty) return gap.isNotEmpty ? gap : (summary['health'] == 'pending' ? (isSelfManaged() ? '未填到期日' : '整理中') : '半年內沒有');
-  final urgent = list.where((i) => ['overdue', 'due'].contains(at(i, 'level'))).toList();
-  return '${list.length} 項${urgent.isNotEmpty ? ' · ${urgent.length} 項${levelWord[urgent.any((i) => at(i, 'level') == 'overdue') ? 'overdue' : 'due']}' : ''}${gap.isNotEmpty ? ' · $gap' : ''}';
+  final urgent = list.where((i) => ['overdue', 'due'].contains(at(i, 'level')) && at(i, 'inProgress') is! Map).toList();
+  final inProg = list.where((i) => at(i, 'inProgress') is Map).toList();
+  final status = urgent.isNotEmpty
+      ? ' · ${urgent.length} 項${levelWord[urgent.any((i) => at(i, 'level') == 'overdue') ? 'overdue' : 'due']}'
+      : inProg.isNotEmpty
+          ? ' · ${inProg.length} 項代辦中'
+          : '';
+  return '${list.length} 項$status${gap.isNotEmpty ? ' · $gap' : ''}';
 }
 
 String crossingSummary(J summary) {
@@ -331,7 +337,7 @@ NextStep? nextStep({required J? plate, required J summary, required List<dynamic
 // 出租區的說明句
 String usageNote(J summary, List<dynamic> arrangements, Object? rentalOptions) {
   final allowed = truthy(at(rentalOptions, 'allowed'));
-  return '${usageSummary(summary, arrangements)}。${allowed ? '可以把這個牌照出租給別人使用：填好承租人和租金，我們會產生出租協議給你發出。' : truthy(rentalOptions) || isSelfManaged() ? '' : '出租由顧問記錄。'}';
+  return '${usageSummary(summary, arrangements)}。${allowed ? '可以把這個牌照出租給別人使用：填好承租人和租金，系統會產生出租協議給你發出。' : truthy(rentalOptions) || isSelfManaged() ? '' : '出租由顧問記錄。'}';
 }
 
 // 車輛證件上傳後的提示

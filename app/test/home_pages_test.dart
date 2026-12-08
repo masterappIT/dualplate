@@ -582,7 +582,7 @@ void main() {
 
     testWidgets('自管客戶的說明', (tester) async {
       await open(tester, '/deadlines', mode: '自管');
-      expect(find.text('未來半年要辦的事，都由你自己辦；想交給我們，按「委託我們辦」。'), findsOneWidget);
+      expect(find.text('未來半年要辦的事，由你自行管理；如需代辦，可按「申請代辦」。'), findsOneWidget);
     });
 
     testWidgets('按「公司」只列公司事項', (tester) async {
@@ -591,14 +591,14 @@ void main() {
       expect([find.text('香港商業登記證').evaluate().length, find.text('批文／指標有效期').evaluate().length], [1, 0]);
     });
 
-    testWidgets('自管客戶自己辦的事項有「委託我們辦 ›」', (tester) async {
+    testWidgets('自管客戶自己辦的事項有「申請代辦 ›」', (tester) async {
       await open(tester, '/deadlines', mode: '自管');
-      expect(find.text('委託我們辦 ›'), findsOneWidget);
+      expect(find.text('申請代辦 ›'), findsOneWidget);
     });
 
-    testWidgets('托管客戶沒有「委託我們辦 ›」', (tester) async {
+    testWidgets('托管客戶沒有「申請代辦 ›」', (tester) async {
       await open(tester, '/deadlines');
-      expect(find.text('委託我們辦 ›'), findsNothing);
+      expect(find.text('申請代辦 ›'), findsNothing);
     });
 
     testWidgets('沒有事項：「沒有需要留意的到期項目」', (tester) async {
@@ -698,10 +698,10 @@ void main() {
     });
 
     // 客服改用 MasterBox（docs/tasks/support-masterbox-plan.md，管理者 2026-11-23）：「聯絡我們」卡換成線上客服卡；更多情況見 support_test.dart
-    testWidgets('自管客戶：委託我們辦理卡和線上客服卡（取代聯絡我們、App 內訊息）', (tester) async {
+    testWidgets('自管客戶：代辦服務卡和線上客服卡（取代聯絡我們、App 內訊息）', (tester) async {
       overview = emptySelfOverview();
       await open(tester, '/me', mode: '自管');
-      expect(['委託我們辦理', '委託我們辦一項', '長期委託（談代理方案）', '線上客服', '聯絡客服', '聯絡我們', '在 app 內發訊息'].map((t) => find.text(t).evaluate().length).toList(), [1, 1, 1, 1, 1, 0, 0]);
+      expect(['代辦服務', '申請單次代辦', '長期委託（談代理方案）', '線上客服', '聯絡客服', '聯絡我們', '在 app 內發訊息'].map((t) => find.text(t).evaluate().length).toList(), [1, 1, 1, 1, 1, 0, 0]);
     });
 
     testWidgets('線上客服卡：後台設定了 WhatsApp 也不再顯示', (tester) async {

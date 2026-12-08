@@ -34,8 +34,8 @@ void main() {
 
   group('自管用語', () {
     test('托管：原文', () => expect(adv('你的顧問會聯絡你', false), '你的顧問會聯絡你'));
-    test('自管：「你的顧問」換成「我們」', () => expect(adv('你的顧問會聯絡你', true), '我們會聯絡你'));
-    test('自管：單獨的「顧問」也換', () => expect(adv('顧問核對中', true), '我們核對中'));
+    test('自管：「你的顧問」換成「線上客服」', () => expect(adv('你的顧問會聯絡你', true), '線上客服會聯絡你'));
+    test('自管：單獨的「顧問」換成「專員」', () => expect(adv('顧問核對中', true), '專員核對中'));
   });
 
   group('下一步說明', () {
@@ -45,16 +45,16 @@ void main() {
     test('需要資料、沒有待辦', () => expect(nextText({'status': '需要你提供資料', 'clientTodos': []}, false), '顧問正在整理資料。'));
     test('辦理中', () => expect(nextText({'status': '辦理中'}, false), '正在辦理，有結果會通知你。'));
     test('已完成', () => expect(nextText({'status': '已完成'}, false), '已辦理完成。'));
-    test('自管：已收到改說「我們」', () => expect(nextText({'status': '已收到'}, true), '我們會盡快受理，並告訴你需要準備的資料。'));
-    test('自管：已取消改說「我們」', () => expect(nextText({'status': '已取消'}, true), '這張工單已取消。如有疑問請聯絡我們。'));
+    test('自管：已收到改中性說法', () => expect(nextText({'status': '已收到'}, true), '已收到申請，受理後會通知所需資料。'));
+    test('自管：已取消改聯絡線上客服', () => expect(nextText({'status': '已取消'}, true), '這張工單已取消。如有疑問請聯絡線上客服。'));
   });
 
   group('目前步驟', () {
     test('已取消：寫已取消', () => expect(nowStage({'status': '已取消', 'stage': '辦理中'}), '已取消'));
     test('沒有步驟（托管）：等待顧問受理', () => expect(nowStage({'status': '已收到'}), '等待顧問受理'));
-    test('沒有步驟（自管）：等待我們受理', () {
+    test('沒有步驟（自管）：等待受理', () {
       selfManaged();
-      expect(nowStage({'status': '已收到'}), '等待我們受理');
+      expect(nowStage({'status': '已收到'}), '等待受理');
     });
     test('「客戶」開頭的步驟改為「等你」', () => expect(nowStage({'stage': '客戶提供資料'}), '等你提供資料'));
   });
@@ -116,7 +116,7 @@ void main() {
 
   group('文件狀態', () {
     test('托管：待確認寫顧問核對中', () => expect(attachmentText('待確認', false), '顧問核對中'));
-    test('自管：待確認寫我們核對中', () => expect(attachmentText('待確認', true), '我們核對中'));
+    test('自管：待確認寫核對中', () => expect(attachmentText('待確認', true), '核對中'));
     test('需重交', () => expect(attachmentText('需重交', false), '需要重交'));
     test('不認得的狀態：空白', () => expect(attachmentText('怪狀態', true), ''));
   });

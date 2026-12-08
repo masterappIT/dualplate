@@ -89,15 +89,22 @@ test('逾期太久、本來就不提醒的：不能用建檔確認', async () =>
   assert.equal(await filingItem(ids, plateId), undefined)
   assert.equal((await confirm(ids, plateId, { period: daysAgo(400) })).status, 400)
 })
-test('不是剛建檔的牌照：照舊要附相片', async () => {
-  const ids = client(), plateId = await plate(ids, overdueCard()), item = await filingItem(ids, plateId)
+test('不是剛建檔的牌照（托管）：照舊要附相片', async () => {
+  const ids = client('托管'), plateId = await plate(ids, overdueCard()), item = await filingItem(ids, plateId)
   state.db.prepare('UPDATE plate_assets SET created_at=? WHERE id=?').run(new Date(Date.now() - 3600000).toISOString(), plateId)
   assert.equal((await confirm(ids, plateId, { period: item.period })).status, 400)
 })
-test('沒有說是建檔確認、也沒有相片：照舊要附相片', async () => {
-  const ids = client(), plateId = await plate(ids, overdueCard()), item = await filingItem(ids, plateId)
+test('沒有說是建檔確認、也沒有相片（托管）：照舊要附相片', async () => {
+  const ids = client('托管'), plateId = await plate(ids, overdueCard()), item = await filingItem(ids, plateId)
   const result = await request(`/my/plates/${plateId}/self-handled`, 'POST', { kind: 'filing_done', period: item.period }, ids.token)
   assert.equal(result.body.error, '請附上備案回執相片')
+})
+test('自管客戶不附相片即可直接標記自行備案已辦好', async () => {
+  const ids = client('自管'), plateId = await plate(ids, overdueCard()), item = await filingItem(ids, plateId)
+  state.db.prepare('UPDATE plate_assets SET created_at=? WHERE id=?').run(new Date(Date.now() - 3600000).toISOString(), plateId)
+  const result = await request(`/my/plates/${plateId}/self-handled`, 'POST', { kind: 'filing_done', period: item.period, photos: [] }, ids.token)
+  assert.equal(result.status, 201, JSON.stringify(result.body))
+  assert.ok(completed(plateId))
 })
 test('建檔確認格式錯誤：400', async () => {
   const ids = client(), plateId = await plate(ids, overdueCard()), item = await filingItem(ids, plateId)

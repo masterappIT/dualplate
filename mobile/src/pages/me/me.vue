@@ -21,9 +21,9 @@
     <AdvisorCard v-if="loaded && !selfManaged" :advisor="advisor" placeholder />
     <!-- 自管客戶：委託我們辦理（按次或長期委託），取代顧問卡 -->
     <view v-if="loaded && selfManaged" class="card entrust-card">
-      <text class="entrust-title">委託我們辦理</text>
-      <text class="subtle">不想自己跑？交給我們辦，省時省心。</text>
-      <button class="btn-line entrust-btn" @click="entrustOne">委託我們辦一項</button>
+      <text class="entrust-title">代辦服務</text>
+      <text class="subtle">不想自己跑？可按次申請代辦，省時省心。</text>
+      <button class="btn-line entrust-btn" @click="entrustOne">申請單次代辦</button>
       <button class="btn-line entrust-btn" @click="startLongTerm">長期委託（談代理方案）</button>
     </view>
     <!-- 線上客服（docs/tasks/support-masterbox-plan.md）：自管、托管都有；托管放在顧問卡下面 -->

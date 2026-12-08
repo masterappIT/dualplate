@@ -48,8 +48,9 @@ button::after{border:0}
 .list-sub{display:block;margin-top:4px;color:var(--ink-2);font-size:var(--fs-body);line-height:1.5}
 .list-note{display:block;margin-top:4px;font-size:var(--fs-meta);font-weight:700}
 .chev{flex:none;color:var(--ink-3);font-size:var(--fs-h);line-height:1}
-.note-red{color:var(--overdue)}.note-amber{color:var(--due)}.note-green{color:var(--ok)}.note-gray{color:var(--ink-3)}
+.note-red{color:var(--overdue)}.note-amber{color:var(--due)}.note-green{color:var(--ok)}.note-blue{color:var(--active)}.note-gray{color:var(--ink-3)}
 .warn-card{border-color:#EBCF94;background:#FFFBF0}
+.progress-card{border-color:#C4DCF7;background:var(--active-bg)}
 /* 狀態標籤：只包住文字；五色＝逾期紅、快到期橙、正常綠、進行中藍、灰 */
 .pill{display:inline-flex;align-items:center;flex:none;align-self:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;border-radius:99px;padding:2px 8px;font-size:var(--fs-cap);font-weight:700;line-height:18px;white-space:nowrap;background:var(--ok-bg);color:var(--ok)}
 .pill.amber{background:var(--due-bg);color:var(--due)}.pill.gray{background:var(--muted-bg);color:var(--ink-2)}.pill.red{background:var(--overdue-bg);color:var(--overdue)}.pill.blue{background:var(--active-bg);color:var(--active)}

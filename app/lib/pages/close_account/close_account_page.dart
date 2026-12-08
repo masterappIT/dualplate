@@ -129,7 +129,7 @@ class CloseAccountPageState extends State<CloseAccountPage> with PageShow {
       section('註銷原因（選填）'),
       card([
         WdRadioGroup<String>(value: reason.isEmpty ? null : reason, options: [for (final r in reasons) (r, r)], rowMargin: 0, rowPadding: 10, onChanged: (v) => setState(() => reason = v)),
-        if (reason == '其他') Padding(padding: const EdgeInsets.only(top: 12), child: UniTextArea(controller: reasonText, height: 96, maxLength: 200, placeholder: '請告訴我們原因（最多 200 字）')),
+        if (reason == '其他') Padding(padding: const EdgeInsets.only(top: 12), child: UniTextArea(controller: reasonText, height: 96, maxLength: 200, placeholder: '請填寫原因（最多 200 字）')),
       ]),
       section('確認身份'),
       card([

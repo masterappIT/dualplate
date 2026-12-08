@@ -9,12 +9,12 @@
         <text class="subtle head-sub">{{ [p.route+'兩地牌', summary.holder].filter(Boolean).join(' · ') }}</text>
       </view>
       <text v-if="summary.id" class="link head-card" @click="openFold('card')">{{ p.card_expires_on ? '批文有效期至 '+p.card_expires_on+' · ' : '' }}批文卡 ›</text>
-      <view v-if="summary.warnings?.length" class="list-card warn-card"><text class="list-title">{{ summary.warnings.join('、') }}</text><text class="list-sub">{{ forMode('牌照仍照常管理，如需處理我們會聯絡你。','請盡快跟進；需要幫忙可按「有變動？」交給我們辦。') }}</text></view>
+      <view v-if="summary.warnings?.length" class="list-card warn-card"><text class="list-title">{{ summary.warnings.join('、') }}</text><text class="list-sub">{{ forMode('牌照仍照常管理，如需處理我們會聯絡你。','請盡快跟進；如需協助可按「有變動？」申請代辦。') }}</text></view>
       <!-- 建檔時按批文卡名稱建立的公司，資料要客戶補上 -->
       <view v-if="summary.companyGaps?.length" class="list-card warn-card" @click="fillCompany(summary.companyGaps[0].id)"><text class="list-title">請補上公司資料</text><text v-for="c in summary.companyGaps" :key="c.id" class="list-sub">{{ c.name }}：缺{{ c.missing.join('、') }}</text><text class="link fill-link">前往補充 ›</text></view>
 
       <!-- 客戶自行辦理：不再續期、已提交待核對、被顧問退回 -->
-      <view v-if="p.stopped_on" class="list-card warn-card"><text class="list-title">已標記不再續期</text><text class="list-sub">{{ p.stopped_on }} · {{ p.stop_reason }}。這個牌照不再提醒到期；如要恢復，{{ forMode('請聯絡你的顧問','請按「我的 › 線上客服」問我們') }}。</text></view>
+      <view v-if="p.stopped_on" class="list-card warn-card"><text class="list-title">已標記不再續期</text><text class="list-sub">{{ p.stopped_on }} · {{ p.stop_reason }}。這個牌照不再提醒到期；如要恢復，{{ forMode('請聯絡你的顧問','請按「我的 › 線上客服」聯絡客服') }}。</text></view>
       <view v-for="r in selfNotes" :key="r.id" class="list-card" :class="r.status==='已退回'?'warn-card':''"><text class="list-title">{{ r.status==='已退回' ? '顧問未能確認你的「'+r.kindName+'」更新' : '你提交的「'+r.kindName+'」顧問核對中' }}</text><text class="list-sub">{{ r.status==='已退回' ? r.reviewNote : '資料已更新；顧問核對後如有問題會聯絡你。' }}</text></view>
 
       <!-- 下一件要做的事：只放一件最急、要客戶動手的事 -->
@@ -23,10 +23,25 @@
         <template v-if="nextStep"><text class="line-title">{{ nextStep.title }}</text><text class="line-sub">{{ nextStep.sub }}</text><button class="primary next-button" :disabled="nextBusy" @click="runNext">{{ nextStep.label }}</button></template>
         <template v-else><text class="line-title">{{ forMode('目前不用你做甚麼','目前沒有快到期的事項') }}</text><text class="line-sub">{{ forMode('已委託代辦的事項會由顧問按時跟進；有需要時會出現在這裏。','到期前會在這裏提醒你。') }}</text></template>
       </view>
-      <!-- 這個牌照正在辦理中的工單直接浮在上方，讓客戶一眼看到進度 -->
-      <view v-for="r in activeRequests" :key="'act-'+r.id" class="list-card active-req-card" @click="openRequest(r.id)">
-        <view class="row"><text class="list-title grow">{{ r.title }}</text><text class="pill" :class="requestTone(r.status)">{{ r.status }}</text></view>
-        <view class="row active-req-sub"><text class="list-sub grow">{{ forMode('顧問代辦中','我們代辦中') }} · {{ clientStage(r.stage) }}</text><text class="chev">›</text></view>
+      <!-- 這個牌照正在辦理中的工單直接浮在上方，區分「需要你提供資料」（橙色待辦卡）與「顧問代辦進行中」（藍色安心卡） -->
+      <view v-for="r in activeRequests" :key="'act-'+r.id" class="list-card active-req-card" :class="r.status==='需要你提供資料'?'warn-card':r.status==='辦理中'?'progress-card':''" @click="openRequest(r.id)">
+        <template v-if="r.status==='需要你提供資料'">
+          <view class="row"><text class="req-kicker note-amber">需要你提供資料</text><text class="pill amber">待辦</text></view>
+          <text class="list-title req-main-title">{{ r.title }}</text>
+          <view v-if="r.documents?.length" class="req-docs"><text v-for="(doc, di) in r.documents" :key="di" class="req-doc-chip">{{ doc }}</text></view>
+          <text v-else-if="r.stage" class="list-sub">{{ clientStage(r.stage) }}</text>
+          <button class="btn-sm solid req-upload-btn" @click.stop="openRequest(r.id)">拍照／上傳 PDF</button>
+        </template>
+        <template v-else-if="r.status==='辦理中'">
+          <view class="row"><text class="req-kicker note-blue">{{ forMode('顧問代辦進行中','代辦進行中') }}</text><text class="pill blue">辦理中</text></view>
+          <text class="list-title req-main-title">{{ r.title }}</text>
+          <text v-if="r.stage" class="req-stage">目前階段：{{ clientStage(r.stage) }}</text>
+          <view class="req-foot"><text class="req-calm">目前不用你操作</text><text class="link">查看步驟 ›</text></view>
+        </template>
+        <template v-else>
+          <view class="row"><text class="list-title grow">{{ r.title }}</text><text class="pill" :class="requestTone(r.status)">{{ r.status }}</text></view>
+          <view class="row active-req-sub"><text class="list-sub grow">{{ clientStage(r.stage) }}</text><text class="chev">›</text></view>
+        </template>
       </view>
       <button v-if="summary.id" class="btn-line change-button" @click="askChanges">有變動？</button>
 
@@ -37,10 +52,10 @@
       <view v-if="open.deadlines" class="fold-body">
         <view class="card list">
           <view v-for="(item,index) in shownDeadlines" :key="index" class="line">
-            <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="item.inProgress" class="pill blue pending-tag" @click.stop="openProgress(item)">{{ progressText(item) }}</text><text v-else-if="showSelfTag(item)" class="who">{{ selfHandled }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text><text v-if="deadlineSub(item)" class="line-sub">{{ deadlineSub(item) }}</text><text v-if="!item.inProgress && canEntrust(item)" class="link entrust" @click.stop="startEntrust(item)">委託我們辦 ›</text></view>
-            <picker v-if="item.editable" mode="date" :value="item.dueOn" @change="saveDate(item,$event.detail.value)"><view class="date-edit"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">修改</text></view></picker>
-            <view v-else-if="item.markable" class="date-edit" @click="markDone(item)"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link">已辦好</text></view>
-            <view v-else class="date-edit"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.level" /><text class="link date-spacer" aria-hidden="true">已辦好</text></view>
+            <view class="grow"><text class="line-title">{{ item.name }}</text><text v-if="item.inProgress" class="pill pending-tag" :class="progressTone(item)" @click.stop="openProgress(item)">{{ progressText(item) }}</text><text v-else-if="showSelfTag(item)" class="who">{{ selfHandled }}</text><text v-if="item.inProgress?.kind === 'light' && item.inProgress.note" class="line-sub">進度：{{ item.inProgress.note }}</text><text v-if="isPending(item.ownerType,item.ownerId,'date:'+item.code)" class="pill amber pending-tag">已修改，待核對</text><text v-if="deadlineSub(item)" class="line-sub">{{ deadlineSub(item) }}</text><text v-if="!item.inProgress && canEntrust(item)" class="link entrust" @click.stop="startEntrust(item)">申請代辦 ›</text></view>
+            <picker v-if="item.editable" mode="date" :value="item.dueOn" @change="saveDate(item,$event.detail.value)"><view class="date-edit"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.inProgress ? 'muted' : item.level" /><text class="link">修改</text></view></picker>
+            <view v-else-if="item.markable" class="date-edit" @click="markDone(item)"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.inProgress ? 'muted' : item.level" /><text class="link">已辦好</text></view>
+            <view v-else class="date-edit"><DueDate :date="item.dueOn" :days="item.daysLeft" :level="item.inProgress ? 'muted' : item.level" /><text class="link date-spacer" aria-hidden="true">已辦好</text></view>
           </view>
           <text v-if="!deadlineList.length && !undatedList.length" class="line-sub">{{ summary.health==='pending' ? forMode('你的顧問正在整理這個牌照的到期資料。','還沒有填到期日；補上後到期前會提醒你。') : '半年內沒有到期項目。' }}</text>
           <view v-if="deadlineList.length > 5" class="more" @click="allDeadlines=!allDeadlines">{{ allDeadlines ? '收起' : '顯示全部 '+deadlineList.length+' 項' }}</view>
@@ -58,7 +73,7 @@
       <view :id="'fold-crossing'" class="list-card row fold-head" @click="toggle('crossing')"><text class="fold-title">90 天過關</text><text class="fold-sum grow">{{ crossingSummary }}</text><text class="chev">{{ open.crossing ? '⌃' : '›' }}</text></view>
       <view v-if="open.crossing" class="fold-body">
         <view class="card crossing-card">
-          <view class="row"><view class="grow"><text class="line-title">90 天過關提醒</text><text class="line-sub">{{ summary.crossing?.enabled ? '每 '+(summary.crossing?.days||90)+' 天須過關一次，期限前提醒你' : '車輛不常過關時可開啟，我們會在期限前提醒你' }}</text></view><switch :checked="!!summary.crossing?.enabled" color="#0F5C4A" :disabled="crossingBusy" @change="toggleReminder($event.detail.value)" /></view>
+          <view class="row"><view class="grow"><text class="line-title">90 天過關提醒</text><text class="line-sub">{{ summary.crossing?.enabled ? '每 '+(summary.crossing?.days||90)+' 天須過關一次，期限前提醒你' : '車輛不常過關時可開啟，系統會在期限前提醒你' }}</text></view><switch :checked="!!summary.crossing?.enabled" color="#0F5C4A" :disabled="crossingBusy" @change="toggleReminder($event.detail.value)" /></view>
           <view v-if="summary.crossing?.enabled"><view class="ticket-rule" /><view class="row"><text class="line-sub">{{ summary.crossing?.lastCrossedOn ? '上次過關 '+summary.crossing.lastCrossedOn : '請記錄最近一次過關日期' }}</text><DueDate v-if="summary.crossing?.nextDueOn" :date="summary.crossing.nextDueOn" /><StampMark v-if="justCrossed" text="已過關" tone="jade" play class="crossing-stamp" /></view><button class="primary crossing-button" :disabled="crossingBusy" @click="markCrossed(todayIso())">{{ crossingBusy ? '記錄中' : '今天已過關' }}</button><picker mode="date" :end="todayIso()" @change="markCrossed($event.detail.value)"><text class="link other-date">其他日期過關 ›</text></picker></view>
         </view>
       </view>
@@ -234,13 +249,13 @@
       <text class="section-title other-title">營運與服務</text>
       <view :id="'fold-usage'" class="list-card row fold-head" @click="toggle('usage')"><text class="fold-title">出租</text><text class="fold-sum grow">{{ usageSummary }}</text><text class="chev">{{ open.usage ? '⌃' : '›' }}</text></view>
       <view v-if="open.usage" class="fold-body">
-        <view v-if="!arrangements.length" class="card"><text class="line-sub">{{ usageSummary }}。{{ rentalOptions?.allowed ? '可以把這個牌照出租給別人使用：填好承租人和租金，我們會產生出租協議給你發出。' : rentalOptions || cardSelfManaged ? '' : '出租由顧問記錄。' }}</text></view>
+        <view v-if="!arrangements.length" class="card"><text class="line-sub">{{ usageSummary }}。{{ rentalOptions?.allowed ? '可以把這個牌照出租給別人使用：填好承租人和租金，系統會產生出租協議給你發出。' : rentalOptions || cardSelfManaged ? '' : '出租由顧問記錄。' }}</text></view>
         <!-- 出租（管理者 2026-10-18 起客戶端寫「出租、租金、承租人」）：客戶自己新增的可按進去處理協議和手續 -->
         <view v-if="arrangements.length"><view v-for="a in arrangements" :key="a.id" class="card" @click="openRental(a)"><view class="row"><view class="grow"><text class="line-title">{{ a.user.name }}</text><text class="line-sub">{{ a.user.vehiclePlate ? '使用車輛 ' + a.user.vehiclePlate + ' · ' : '' }}{{ a.startsOn }} 起{{ a.endsOn ? ' 至 ' + a.endsOn : '' }}</text></view><text class="pill" :class="rentalTone(a)">{{ a.statusWord }}</text><text v-if="a.source==='client'" class="chev">›</text></view><text class="line-sub">租金 {{ money(a.currency, a.amount) }} / {{ cycleLabel[a.cycle] }} · {{ a.collectionMode==='代收' ? '由我們代收' : '直接付給你' }}</text><template v-if="a.status==='生效'||a.invoices.length"><view class="ticket-rule" /><view v-for="i in a.invoices" :key="i.id" class="fee-row"><text class="num">{{ i.period }}</text><text class="pill" :class="feeTone[i.status]">{{ feeLabel(a, i) }}</text></view><text v-if="!a.invoices.length" class="line-sub">暫時沒有租金記錄</text></template></view></view>
         <button v-if="rentalOptions?.allowed" class="btn-line rent-button" @click="newRental">新增出租</button>
         <text v-else-if="rentalOptions?.reason && !arrangements.some(a=>['草擬','待換車','生效'].includes(a.status))" class="line-sub rent-note">{{ rentalOptions.reason }}</text>
         <!-- 自管客戶的出租租客直接付給他；想由我們代收，走「委託我們辦」（docs/tasks/self-managed-fixes-plan.md 第 11 步） -->
-        <text v-if="cardSelfManaged" class="link rent-note" @click="entrustCollection">想由我們代收租金？交給我們代收 ›</text>
+        <text v-if="cardSelfManaged" class="link rent-note" @click="entrustCollection">需要代收租金？申請代收租金 ›</text>
       </view>
       <view :id="'fold-holder'" class="list-card row fold-head" @click="toggle('holder')"><text class="fold-title">持牌公司</text><text class="fold-sum grow">{{ summary.holder || '待補充' }}</text><text class="chev">{{ open.holder ? '⌃' : '›' }}</text></view>
       <view v-if="open.holder" class="fold-body">
@@ -310,7 +325,8 @@ const mainlandChecks=id=>(docs.value[id]?.checks||[]).filter(c=>c.code==='vin_mi
 const undatedList=computed(()=>(summary.value.undated||[]).filter(item=>!(item.ownerType==='plate'&&vehiclePermits.value.some(permit=>permit.code===item.code))))
 const shownDeadlines=computed(()=>allDeadlines.value?deadlineList.value:deadlineList.value.slice(0,5))
 const activeRequests=computed(()=>(summary.value.requests||[]).filter(r=>!['已完成','已取消'].includes(r.status)))
-function progressText(item){const p=item.inProgress;if(!p)return '';const prefix=forMode('顧問代辦中','我們代辦中');if(p.kind==='work_order'){const detail=p.status==='需要你提供資料'?'等你補件':clientStage(p.stage);return detail?`${prefix} · ${detail}`:prefix}return p.note?`${prefix} · ${p.note}`:prefix}
+function progressTone(item){return item.inProgress?.kind==='work_order'&&item.inProgress.status==='需要你提供資料'?'amber':'blue'}
+function progressText(item){const p=item.inProgress;if(!p)return '';const prefix=forMode('顧問代辦中','代辦中');if(p.kind==='work_order'){const detail=p.status==='需要你提供資料'?'等你補件':clientStage(p.stage);return detail?`${prefix} · ${detail}`:prefix}return prefix}
 function openProgress(item){if(item.inProgress?.kind==='work_order')openRequest(item.inProgress.requestId)}
 function deadlineSub(item){return [item.ownerType==='plate'?'':item.ownerLabel,detailText(item.detail)].filter(Boolean).join(' · ')}
 const boundVehicles=computed(()=>vehicles.value.filter(v=>v.id===plates.value[0]?.vehicle_id))
@@ -381,10 +397,10 @@ function openSelf(kind,newPlate='',extra={}){const query={plate:plateId,kind,...
 // 驗車、新批文備案：客戶自己辦好了，附相片標記，顧問再核對
 function markDone(item){openSelf(item.code==='inspection'?'inspection_done':item.code==='mo_vehicle_tax'?'tax_paid':'filing_done','',{period:item.period,name:item.name,label:item.detail||'',dueOn:item.dueOn||''})}
 // 「有變動？」（2026-10-18 管理者確認的線框圖）：取代頂部四個辦理按鈕和各處「修改…」，只問一條
-const changeOptions=[{title:'我已經自己辦好',sub:'續期、換車、換司機、口岸或商號變更、補領，在這裏更新資料',run:()=>doneSelf()},{title:forMode('請顧問幫我辦','交給我們辦'),sub:forMode('開一張辦理申請，顧問會跟進','我們報價，你同意後才開始'),run:()=>askAdvisor()},{title:'資料有錯字',sub:forMode('直接修改，顧問會再核對','直接修改'),run:()=>fixTypo()}]
+const changeOptions=[{title:'我已經自己辦好',sub:'續期、換車、換司機、口岸或商號變更、補領，在這裏更新資料',run:()=>doneSelf()},{title:forMode('請顧問幫我辦','申請代辦'),sub:forMode('開一張辦理申請，顧問會跟進','確認報價後才開始辦理'),run:()=>askAdvisor()},{title:'資料有錯字',sub:forMode('直接修改，顧問會再核對','直接修改'),run:()=>fixTypo()}]
 async function askChanges(){const i=await choose('這個牌照有甚麼變動？',changeOptions);if(i>=0)changeOptions[i].run()}
 async function doneSelf(){const own=[['續期','renewal'],['換車','vehicle_change'],['換司機','driver_change'],...(plates.value[0]?.route==='粵港'?[['口岸變更','crossing_change']]:[]),['商號變更','company_change'],['補領批文卡','replacement']];const i=await choose('你自己辦好了甚麼？',own.map(x=>x[0]));if(i>=0)openSelf(own[i][1])}
-async function askAdvisor(){const list=[['續期','renewal'],['換車','vehicle_change'],['換司機','driver_change'],['其他','other']];const i=await choose(forMode('請顧問幫你辦甚麼？','要交給我們辦甚麼？'),list.map(x=>x[0]));if(i>=0)startRequest(list[i][1],summary.value.id)}
+async function askAdvisor(){const list=[['續期','renewal'],['換車','vehicle_change'],['換司機','driver_change'],['其他','other']];const i=await choose(forMode('請顧問幫你辦甚麼？','要申請代辦甚麼？'),list.map(x=>x[0]));if(i>=0)startRequest(list[i][1],summary.value.id)}
 async function fixTypo(){const p=plates.value[0];const list=[['批文卡內容',()=>{editCard(p);openFold('card')}],['牌照資料',()=>{showEdit.value=true;openFold('plate')}],...(boundVehicles.value.length?[['車輛資料',()=>{editingVehicleId.value='';editVehicle(boundVehicles.value[0]);openFold('vehicle')}]]:[]),...(summary.value.drivers?.length?[['司機資料',()=>openFold('drivers')]]:[])];const i=await choose('要修改哪一項？',list.map(x=>x[0]));if(i>=0)list[i][1]()}
 // 其他資料平時收起；從別處（批文卡連結、下一件事、有錯字）打開時捲到該區
 const open=ref({})
@@ -392,7 +408,7 @@ function toggle(key){open.value={...open.value,[key]:!open.value[key]}}
 function openFold(key){open.value={...open.value,[key]:true};nextTick(()=>setTimeout(()=>uni.pageScrollTo({selector:'#fold-'+key,duration:200}),50))}
 const clientTodoCount=computed(()=>(summary.value.deadlines||[]).filter(i=>['due','overdue'].includes(i.level)&&(i.handledBy==='you'||i.code==='crossing_90')).length)
 const levelWord={overdue:'已逾期',due:'快到期'}
-const deadlineSummary=computed(()=>{const list=deadlineList.value,gap=undatedList.value.length?undatedList.value.length+' 項未填日期':'';if(!list.length)return gap||(summary.value.health==='pending'?(cardSelfManaged?'未填到期日':'整理中'):'半年內沒有');const urgent=list.filter(i=>['overdue','due'].includes(i.level));return list.length+' 項'+(urgent.length?' · '+urgent.length+' 項'+levelWord[urgent.some(i=>i.level==='overdue')?'overdue':'due']:'')+(gap?' · '+gap:'')})
+const deadlineSummary=computed(()=>{const list=deadlineList.value,gap=undatedList.value.length?undatedList.value.length+' 項未填日期':'';if(!list.length)return gap||(summary.value.health==='pending'?(cardSelfManaged?'未填到期日':'整理中'):'半年內沒有');const urgent=list.filter(i=>['overdue','due'].includes(i.level)&&!i.inProgress),inProg=list.filter(i=>Boolean(i.inProgress));return list.length+' 項'+(urgent.length?' · '+urgent.length+' 項'+levelWord[urgent.some(i=>i.level==='overdue')?'overdue':'due']:inProg.length?' · '+inProg.length+' 項代辦中':'')+(gap?' · '+gap:'')})
 const crossingSummary=computed(()=>{const c=summary.value.crossing;return !c?.enabled?'未開啟':c.lastCrossedOn?'上次 '+c.lastCrossedOn:'未記錄過關日期'})
 const missingLocalDoc=computed(()=>{const v=boundVehicles.value[0];if(!v||docs.value[v.id]?.retired)return null;return localDocs(v.id).find(d=>d.primary&&!d.uploaded&&d.label)||null})
 const missingMainlandDoc=computed(()=>{const v=boundVehicles.value[0];if(!v||docs.value[v.id]?.retired)return null;return mainlandDocs(v.id).find(d=>d.primary&&!d.uploaded&&d.label)||null})
@@ -486,4 +502,14 @@ import StampMark from '../../components/StampMark.vue'
 .undated{margin-top:12px}.undated-title{display:block;color:var(--ink-3);font-size:var(--fs-meta);font-weight:700}.undated-note{margin-top:8px}
 .delete-link{padding-top:8px}
 .delete-plate-btn{width:100%;margin-top:12px;color:var(--overdue);border-color:var(--overdue)}
+.req-kicker{font-size:var(--fs-meta);font-weight:700;line-height:1.4}
+.progress-card .pill.blue,.warn-card .pill.amber{background:var(--card)}
+.req-main-title{margin-top:6px}
+.req-stage{display:block;margin-top:4px;font-size:var(--fs-body);color:var(--active);line-height:1.5}
+.req-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(45,99,166,.25)}
+.req-calm{font-size:var(--fs-meta);font-weight:700;color:var(--jade)}
+.req-docs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.req-doc-chip{padding:2px 8px;border-radius:var(--r-control);background:var(--card);border:1px solid #EBCF94;color:var(--due);font-size:var(--fs-cap);font-weight:700;line-height:20px}
+.req-upload-btn{width:100%;margin-top:12px}
+.active-req-sub{margin-top:4px}
 </style>

@@ -40,6 +40,7 @@ class _GroupSummary {
     required this.undatedCount,
     required this.urgentTone,
     required this.urgentText,
+    required this.needsAction,
     required this.toneKind,
     required this.footTone,
     required this.rank,
@@ -53,7 +54,7 @@ class _GroupSummary {
   final int undatedCount, rank;
   final Tone? urgentTone;
   final String? urgentText, singleStatus;
-  final bool isGroup;
+  final bool isGroup, needsAction;
 }
 
 class CompaniesPageState extends State<CompaniesPage> with PageShow {
@@ -133,7 +134,7 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
     }
   }
 
-  static const _levelRank = {'overdue': 0, 'due': 1, 'upcoming': 2, 'ok': 3};
+  static const _levelRank = {'overdue': 0, 'due': 1, 'upcoming': 3, 'ok': 4};
 
   _GroupSummary _buildSummary({
     required String id,
@@ -145,19 +146,34 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
     required bool isGroup,
     String? singleStatus,
   }) {
+    int rankOf(Map d) {
+      final p = d['inProgress'];
+      if (p is Map) return p['kind'] == 'work_order' && p['status'] == '需要你提供資料' ? 1 : 2;
+      return _levelRank[d['level']] ?? 9;
+    }
+
     final sorted = deadlines.whereType<Map>().toList()
       ..sort((a, b) {
-        final ra = _levelRank[a['level']] ?? 9;
-        final rb = _levelRank[b['level']] ?? 9;
+        final ra = rankOf(a);
+        final rb = rankOf(b);
         if (ra != rb) return ra.compareTo(rb);
         return jsString(a['dueOn']).compareTo(jsString(b['dueOn']));
       });
-    final overdue = sorted.where((d) => d['level'] == 'overdue').length;
-    final due = sorted.where((d) => d['level'] == 'due').length;
+    final overdue = sorted.where((d) => d['level'] == 'overdue' && d['inProgress'] is! Map).length;
+    final due = sorted.where((d) => d['level'] == 'due' && d['inProgress'] is! Map).length;
+    final inProgressCount = sorted.where((d) => d['inProgress'] is Map).length;
     final first = sorted.isNotEmpty ? sorted.first : null;
-    final toneKind = overdue > 0 ? 'overdue' : due > 0 ? 'due' : 'ok';
-    final footTone = first?['level'] == 'overdue' ? 'red' : first?['level'] == 'due' ? 'amber' : 'neutral';
-    final rank = overdue > 0 ? 0 : due > 0 ? 1 : undated.isNotEmpty ? 2 : 3;
+    final firstProg = first?['inProgress'];
+    final prefix = selfManagedMode ? '代辦中' : '顧問代辦中';
+    final toneKind = overdue > 0 ? 'overdue' : due > 0 ? 'due' : inProgressCount > 0 ? 'progress' : 'ok';
+    final footTone = firstProg is Map
+        ? (firstProg['kind'] == 'work_order' && firstProg['status'] == '需要你提供資料' ? 'amber' : 'blue')
+        : first?['level'] == 'overdue'
+            ? 'red'
+            : first?['level'] == 'due'
+                ? 'amber'
+                : 'neutral';
+    final rank = overdue > 0 ? 0 : due > 0 ? 1 : inProgressCount > 0 ? 2 : undated.isNotEmpty ? 3 : 4;
     return _GroupSummary(
       id: id,
       name: name,
@@ -165,8 +181,15 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
       plates: plates,
       nextDeadline: first,
       undatedCount: undated.length,
-      urgentTone: overdue > 0 ? Tone.red : due > 0 ? Tone.amber : null,
-      urgentText: overdue > 0 ? '已逾期 $overdue 項' : due > 0 ? '$due 項快到期' : null,
+      urgentTone: overdue > 0 ? Tone.red : due > 0 ? Tone.amber : inProgressCount > 0 ? Tone.blue : null,
+      urgentText: overdue > 0
+          ? '已逾期 $overdue 項'
+          : due > 0
+              ? '$due 項快到期'
+              : inProgressCount > 0
+                  ? (inProgressCount == 1 ? prefix : '$inProgressCount 項代辦中')
+                  : null,
+      needsAction: overdue > 0 || due > 0,
       toneKind: toneKind,
       footTone: footTone,
       rank: rank,
@@ -223,6 +246,13 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
   String _jurShort(Map c) => c['jurisdiction'] == '香港' && c['companyType'] == '無限公司' ? '香港無限' : '${jsString(c['jurisdiction'])}公司';
 
   String _dueSummary(Map d) {
+    final p = d['inProgress'];
+    if (p is Map) {
+      final prefix = selfManagedMode ? '代辦中' : '顧問代辦中';
+      if (p['kind'] == 'work_order' && p['status'] == '需要你提供資料') return '$prefix · 等你補件';
+      if (p['kind'] == 'light' && truthy(p['note'])) return '$prefix · ${jsString(p['note']).trim()}';
+      return prefix;
+    }
     final days = d['daysLeft'];
     if (days is num) {
       if (days == 0) return '今天到期';
@@ -237,15 +267,19 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
         ? const Color(0x38C2362A)
         : g.toneKind == 'due'
             ? const Color(0x3DC47A00)
-            : const Color(0x170B3B30);
+            : g.toneKind == 'progress'
+                ? const Color(0x382D63A6)
+                : const Color(0x170B3B30);
     final headGrad = g.toneKind == 'overdue'
         ? const [Color(0xFFFFF9F8), Color(0xFFFDF0EE)]
         : g.toneKind == 'due'
             ? const [Color(0xFFFFFDF7), Color(0xFFFDF5E4)]
-            : const [Color(0xFFFAFAF7), Color(0xFFF1F6F3)];
-    final footBg = g.footTone == 'red' ? C.overdueBg : g.footTone == 'amber' ? C.dueBg : C.paper;
-    final footFg = g.footTone == 'red' ? C.overdue : g.footTone == 'amber' ? C.due : C.ink2;
-    final footDot = g.footTone == 'red' ? C.overdue : g.footTone == 'amber' ? C.due : C.ink3;
+            : g.toneKind == 'progress'
+                ? const [Color(0xFFF8FBFF), Color(0xFFEAF2FC)]
+                : const [Color(0xFFFAFAF7), Color(0xFFF1F6F3)];
+    final footBg = g.footTone == 'red' ? C.overdueBg : g.footTone == 'amber' ? C.dueBg : g.footTone == 'blue' ? C.activeBg : C.paper;
+    final footFg = g.footTone == 'red' ? C.overdue : g.footTone == 'amber' ? C.due : g.footTone == 'blue' ? C.active : C.ink2;
+    final footDot = g.footTone == 'red' ? C.overdue : g.footTone == 'amber' ? C.due : g.footTone == 'blue' ? C.active : C.ink3;
     final firstPlates = g.plates.isNotEmpty ? plateParts(at(g.plates.first, 'label')) : const <String>[];
     final targetPath = g.isGroup ? '/company-detail?groupId=${Uri.encodeQueryComponent(g.id)}' : '/company-detail?id=${Uri.encodeQueryComponent(g.id)}';
 
@@ -393,7 +427,7 @@ class CompaniesPageState extends State<CompaniesPage> with PageShow {
     final key = keyword.trim().toLowerCase();
     final visibleGroups = groups.where((g) => _matches(g, key)).toList();
     final visibleUngrouped = ungrouped.where((g) => _matches(g, key)).toList();
-    final urgentCount = groups.where((g) => g.urgentText != null).length;
+    final urgentCount = groups.where((g) => g.needsAction).length;
     final empty = loaded && groups.isEmpty && ungrouped.isEmpty;
 
     return AppPage(

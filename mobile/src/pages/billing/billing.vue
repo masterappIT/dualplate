@@ -10,7 +10,7 @@
       <view class="section-head"><text class="section-title">請你確認的分期款項</text></view>
       <view v-for="item in toConfirm" :key="item.id" class="list-card warn-card">
         <view class="row"><text class="list-title grow">{{ item.description }}</text><text class="num amount">{{ money(item.currency, item.amount) }}</text></view>
-        <text class="list-sub">到期 <text class="num">{{ friendlyDate(item.dueOn) }}</text>。確認金額無誤後，{{ forMode('顧問','我們') }}會按此收款。</text>
+        <text class="list-sub">到期 <text class="num">{{ friendlyDate(item.dueOn) }}</text>。{{ forMode('確認金額無誤後，顧問會按此收款。','確認金額無誤後，會按此金額收款。') }}</text>
         <button class="btn-sm confirm" :disabled="busy === item.id" @click="confirm(item)">{{ busy === item.id ? '確認中' : '確認金額' }}</button>
       </view>
     </view>

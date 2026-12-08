@@ -214,10 +214,10 @@ void main() {
       expect(['線上客服', supportIntro, '聯絡客服', '聯絡我們', '在 app 內發訊息'].map((t) => find.text(t).evaluate().length).toList(), [1, 1, 1, 0, 0]);
     });
 
-    testWidgets('自管「我的」：客服卡在「委託我們辦理」卡下面', (tester) async {
+    testWidgets('自管「我的」：客服卡在「代辦服務」卡下面', (tester) async {
       overview = self();
       await open(tester, '/me', mode: '自管');
-      expect(tester.getTopLeft(find.text('線上客服')).dy > tester.getTopLeft(find.text('委託我們辦理')).dy, true);
+      expect(tester.getTopLeft(find.text('線上客服')).dy > tester.getTopLeft(find.text('代辦服務')).dy, true);
     });
 
     testWidgets('托管「我的」：顧問卡照舊，下面加線上客服卡', (tester) async {

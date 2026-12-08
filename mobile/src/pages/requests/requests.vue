@@ -10,9 +10,9 @@
       <view v-if="!fixedService" class="chips"><text v-for="s in shownServices" :key="s.code" class="chip" :class="{active:serviceCode===s.code}" @click="pickService(s.code)">{{ s.name }}</text></view>
       <text v-if="selfManaged && serviceCode && !fixedService" class="price-hint">{{ priceText }}</text>
       <!-- 沒有這條路線的牌照（docs/tasks/self-managed-fixes-plan.md 第 8 步）：要選牌照的服務先新增牌照，「其他代辦要求」照舊可不指定 -->
-      <view v-if="noPlateYet" class="no-plate"><text class="field-label">哪個牌照？</text><text class="subtle">還沒有{{ route }}牌照。這項要先新增牌照，才可以交給我們辦。</text><button class="btn-line add-plate" @click="addPlate">新增牌照</button></view>
+      <view v-if="noPlateYet" class="no-plate"><text class="field-label">哪個牌照？</text><text class="subtle">還沒有{{ route }}牌照。這項要先新增牌照，才可以申請代辦。</text><button class="btn-line add-plate" @click="addPlate">新增牌照</button></view>
       <template v-else-if="needsPlate && !lockedPlate && !fixedService"><text class="field-label">哪個牌照？</text><picker :range="plateNames" @change="plateIndex=Number($event.detail.value)"><view class="field picker" :class="{placeholder:!plateIndex}"><text>{{ plateNames[plateIndex] }}</text><text class="chev">›</text></view></picker></template>
-      <text class="field-label">補充說明（可不填）</text><textarea class="field description" v-model="description" :placeholder="entrust === 'scope' ? '想加入或取消哪些事項，例如香港商業登記證改由你們辦' : entrust === 'long' ? '想交給我們的事項，例如全部牌照續期、公司年報' : '例如新車資料、希望完成的日期'" />
+      <text class="field-label">補充說明（可不填）</text><textarea class="field description" v-model="description" :placeholder="entrust === 'scope' ? '想加入或取消哪些事項，例如香港商業登記證改由你們辦' : entrust === 'long' ? '想委託代辦的事項，例如全部牌照續期、公司年報' : '例如新車資料、希望完成的日期'" />
       <button class="primary submit" :loading="submitting" :disabled="submitting" @click="submit">提交</button>
     </view>
     <view class="section-head"><text class="section-title">我的辦理記錄</text><text class="subtle num">{{ requests.length }} 項</text></view>
@@ -48,7 +48,7 @@ async function submit(){
     description.value=''
     vehicleIndex.value=0
     plateIndex.value=0
-    uni.showToast({title:selfManaged.value?'已提交，我們會盡快聯絡你':'已提交，顧問會盡快聯絡你',icon:'none'});if(lockedPlate.value)setTimeout(()=>uni.redirectTo({url:'/pages/request-detail/request-detail?id='+created.id}),600)
+    uni.showToast({title:selfManaged.value?'已提交，專員會盡快聯絡你':'已提交，顧問會盡快聯絡你',icon:'none'});if(lockedPlate.value)setTimeout(()=>uni.redirectTo({url:'/pages/request-detail/request-detail?id='+created.id}),600)
   }catch(e){uni.showToast({title:e.message,icon:'none'})}finally{submitting.value=false}
 }
 // Opened from a plate's quick actions: the plate and service arrive pre-selected.
@@ -56,8 +56,8 @@ let wanted={service:'',plate:''}
 // 自管客戶的委託入口（docs/requirements.md 5.6.2）：item＝按次委託某個到期項目；long＝長期委託洽談；scope＝托管客戶申請調整委託（委託內容頁）
 const selfManaged=ref(isSelfManaged()),entrust=ref(''),entrustItem=ref(''),price=ref(null)
 const fixedService=computed(()=>['long','scope'].includes(entrust.value))
-const introText=computed(()=>entrust.value==='scope'?'告訴顧問想加入或取消哪些事項，顧問確認後會更新你的委託內容。':entrust.value==='item'?`交給我們辦「${entrustItem.value}」。提交後我們會聯絡你，確認實價和要準備的資料。`:entrust.value==='long'?'提交後我們會聯絡你，了解要交給我們的事項，再按合約報價。':selfManaged.value?'選擇要交給我們辦的事，提交後我們會聯絡你報價，並列出需要準備的資料。':'選擇要辦的事，提交後你的顧問會聯絡你，並列出需要準備的資料。')
-const priceText=computed(()=>price.value?.from?`參考價：由 ${money(price.value.from.currency,price.value.from.amount)} 起，實價由我們確認`:'價錢由我們報價，你同意後才開始辦')
+const introText=computed(()=>entrust.value==='scope'?'告訴顧問想加入或取消哪些事項，顧問確認後會更新你的委託內容。':entrust.value==='item'?`申請代辦「${entrustItem.value}」。提交後專員會聯絡你確認實價和所需資料。`:entrust.value==='long'?'提交後專員會聯絡你，了解需委託的事項，再按合約報價。':selfManaged.value?'選擇要申請代辦的事項，提交後專員會聯絡你報價，並列出所需資料。':'選擇要辦的事，提交後你的顧問會聯絡你，並列出需要準備的資料。')
+const priceText=computed(()=>price.value?.from?`參考價：由 ${money(price.value.from.currency,price.value.from.amount)} 起，實價以報價確認為準`:'確認報價後才開始辦理')
 watch(()=>[serviceCode.value,route.value],async([code,r])=>{price.value=null;if(!selfManaged.value||!code)return;try{price.value=await api('/my/entrust-price?service='+encodeURIComponent(code)+'&route='+encodeURIComponent(r))}catch{}})
 const lockedPlate=computed(()=>plates.value.find(p=>p.id===wanted.plate)||null)
 const shownServices=computed(()=>lockedPlate.value?available.value.filter(s=>s.code!=='new_application'):available.value)

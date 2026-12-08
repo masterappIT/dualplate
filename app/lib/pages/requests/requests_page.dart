@@ -177,7 +177,7 @@ class RequestsPageState extends State<RequestsPage> with PageShow {
       if (f.showPrice) Blk(Text(priceText(price), style: ts(Fs.body, weight: w700, color: C.jadeDeep)), top: 12),
       if (f.noPlateYet) ...[
         _label('哪個牌照？'),
-        Blk(Subtle('還沒有${f.route}牌照。這項要先新增牌照，才可以交給我們辦。')),
+        Blk(Subtle('還沒有${f.route}牌照。這項要先新增牌照，才可以申請代辦。')),
         Blk(Btn('新增牌照', kind: BtnKind.line, expand: true, onTap: () => go('/plate-create')), top: 12),
       ] else if (f.showPlatePicker) ...[
         _label('哪個牌照？'),

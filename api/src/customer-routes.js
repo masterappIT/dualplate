@@ -186,8 +186,20 @@ export async function customerRoutes(req, res, url, user, h) {
     const summary = plateSummary(plate, all)
     const own = all.filter(item => plateOf(item) === plate.id || (item.ownerType === 'company' && companies.some(company => company.id === item.ownerId && company.group_id && company.group_id === plate.group_id)))
     const requests = query('SELECT id,title,status,stage,updated_at FROM requests WHERE customer_id=? AND plate_asset_id=? ORDER BY updated_at DESC', customer.id, plate.id)
+    const waitingTasks = requests.length
+      ? query("SELECT t.request_id,t.title,t.documents_json FROM tasks t JOIN requests r ON r.id=t.request_id WHERE r.customer_id=? AND r.plate_asset_id=? AND r.status NOT IN ('已完成','已取消') AND ((t.owner='client' AND t.status NOT IN ('已完成','不適用')) OR t.status='待客戶配合') ORDER BY t.sort,t.rowid", customer.id, plate.id)
+      : []
+    const docsByRequest = new Map()
+    for (const task of waitingTasks) {
+      let docs = []
+      try { docs = JSON.parse(task.documents_json || '[]').filter(Boolean) } catch {}
+      const list = docsByRequest.get(task.request_id) || []
+      if (docs.length) list.push(...docs)
+      else if (task.title) list.push(clientTodoTitle(task.title, task.documents_json))
+      docsByRequest.set(task.request_id, list)
+    }
     const crossing = crossingSummary(customer.tenant_id, plate.id)
-    return json(res, 200, { ...summary, crossing: { enabled: crossing.enabled, lastCrossedOn: crossing.lastCrossedOn, nextDueOn: crossing.nextDueOn, days: crossing.days }, deadlines: visible(own).sort((a, b) => String(a.dueOn).localeCompare(String(b.dueOn))), undated: undated(own), vehiclePermits: vehiclePermitCodes.flatMap(code => own.filter(item => item.ownerType === 'plate' && item.code === code)).map(item => ({ code: item.code, name: item.name, ownerType: item.ownerType, ownerId: item.ownerId, dueOn: item.dueOn, daysLeft: item.daysLeft, level: item.level })), requests: requests.map(item => ({ id: item.id, title: item.title, status: requestStatus(item.status), stage: item.stage, updatedAt: item.updated_at })), companyGaps: companyGaps(customer.tenant_id, plate.group_id), drivers: query("SELECT d.id, d.name, pd.role FROM plate_drivers pd JOIN drivers d ON d.id=pd.driver_id WHERE pd.plate_asset_id=? ORDER BY CASE pd.role WHEN '主' THEN 0 ELSE 1 END, pd.sort", plate.id) }), true
+    return json(res, 200, { ...summary, crossing: { enabled: crossing.enabled, lastCrossedOn: crossing.lastCrossedOn, nextDueOn: crossing.nextDueOn, days: crossing.days }, deadlines: visible(own).sort((a, b) => String(a.dueOn).localeCompare(String(b.dueOn))), undated: undated(own), vehiclePermits: vehiclePermitCodes.flatMap(code => own.filter(item => item.ownerType === 'plate' && item.code === code)).map(item => ({ code: item.code, name: item.name, ownerType: item.ownerType, ownerId: item.ownerId, dueOn: item.dueOn, daysLeft: item.daysLeft, level: item.level })), requests: requests.map(item => ({ id: item.id, title: item.title, status: requestStatus(item.status), stage: item.stage, documents: docsByRequest.get(item.id) || [], updatedAt: item.updated_at })), companyGaps: companyGaps(customer.tenant_id, plate.group_id), drivers: query("SELECT d.id, d.name, pd.role FROM plate_drivers pd JOIN drivers d ON d.id=pd.driver_id WHERE pd.plate_asset_id=? ORDER BY CASE pd.role WHEN '主' THEN 0 ELSE 1 END, pd.sort", plate.id) }), true
   }
   return fail(res, 404, '找不到此頁'), true
 }

@@ -625,7 +625,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
   Future<void> askChanges() async {
     final options = [
       ('我已經自己辦好', '續期、換車、換司機、口岸或商號變更、補領，在這裏更新資料', doneSelf),
-      (forMode('請顧問幫我辦', '交給我們辦'), forMode('開一張辦理申請，顧問會跟進', '我們報價，你同意後才開始'), askAdvisor),
+      (forMode('請顧問幫我辦', '申請代辦'), forMode('開一張辦理申請，顧問會跟進', '確認報價後才開始辦理'), askAdvisor),
       ('資料有錯字', forMode('直接修改，顧問會再核對', '直接修改'), fixTypo),
     ];
     final i = await choose(context, '這個牌照有甚麼變動？', [for (final o in options) ChoiceItem(o.$1, o.$2)]);
@@ -639,7 +639,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
   }
 
   Future<void> askAdvisor() async {
-    final i = await choose(context, forMode('請顧問幫你辦甚麼？', '要交給我們辦甚麼？'), advisorChanges.map((x) => x.$1).toList());
+    final i = await choose(context, forMode('請顧問幫你辦甚麼？', '要申請代辦甚麼？'), advisorChanges.map((x) => x.$1).toList());
     if (i >= 0 && mounted) unawaited(go(requestPath(advisorChanges[i].$2, summary['id'])));
   }
 
@@ -793,7 +793,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
           warn: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ListTitle(warnings.map(jsString).join('、')),
-            ListSub(forMode('牌照仍照常管理，如需處理我們會聯絡你。', '請盡快跟進；需要幫忙可按「有變動？」交給我們辦。')),
+            ListSub(forMode('牌照仍照常管理，如需處理我們會聯絡你。', '請盡快跟進；如需協助可按「有變動？」申請代辦。')),
           ]),
         ),
         bottom: 12,
@@ -820,7 +820,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
           warn: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const ListTitle('已標記不再續期'),
-            ListSub('${jsString(p['stopped_on'])} · ${jsString(p['stop_reason'])}。這個牌照不再提醒到期；如要恢復，${forMode('請聯絡你的顧問', '請按「我的 › 線上客服」問我們')}。'),
+            ListSub('${jsString(p['stopped_on'])} · ${jsString(p['stop_reason'])}。這個牌照不再提醒到期；如要恢復，${forMode('請聯絡你的顧問', '請按「我的 › 線上客服」聯絡客服')}。'),
           ]),
         ),
         bottom: 12,
@@ -864,24 +864,90 @@ class PlateDetailPageState extends State<PlateDetailPage> {
     ));
     final activeReqs = listOf(summary['requests']).where((r) => !['已完成', '已取消'].contains(at(r, 'status'))).toList();
     for (final r in activeReqs) {
-      out.add(Blk(
-        DetailListCard(
-          onTap: () => go('/request-detail?id=${Uri.encodeQueryComponent(jsString(at(r, 'id')))}'),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(child: ListTitle(jsString(at(r, 'title')))),
-              const SizedBox(width: 8),
-              Pill(jsString(at(r, 'status')), tone: toneOf(requestTone(at(r, 'status')))),
+      final status = jsString(at(r, 'status'));
+      final reqPath = '/request-detail?id=${Uri.encodeQueryComponent(jsString(at(r, 'id')))}';
+      if (status == '需要你提供資料') {
+        final docs = listOf(at(r, 'documents')).map(jsString).where((s) => s.isNotEmpty).toList();
+        out.add(Blk(
+          DetailListCard(
+            warn: true,
+            onTap: () => go(reqPath),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('需要你提供資料', style: ts(Fs.meta, weight: w700, color: C.due, height: 1.4))),
+                const SizedBox(width: 8),
+                const Pill('待辦', tone: Tone.amber, bg: C.card),
+              ]),
+              const SizedBox(height: 6),
+              ListTitle(jsString(at(r, 'title'))),
+              if (docs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final doc in docs)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: C.card, border: Border.all(color: C.warnBorder), borderRadius: BorderRadius.circular(R.control)),
+                        child: Text(doc, style: ts(Fs.cap, weight: w700, color: C.due, height: 20 / Fs.cap)),
+                      ),
+                  ]),
+                )
+              else if (truthy(at(r, 'stage')))
+                ListSub(clientStage(at(r, 'stage'))),
+              const SizedBox(height: 12),
+              Btn('拍照／上傳 PDF', kind: BtnKind.small, solid: true, expand: true, onTap: () => go(reqPath)),
             ]),
-            const SizedBox(height: 4),
-            Row(children: [
-              Expanded(child: ListSub('${forMode('顧問代辦中', '我們代辦中')} · ${clientStage(at(r, 'stage'))}')),
-              const Chev(),
+          ),
+          bottom: 12,
+        ));
+      } else if (status == '辦理中') {
+        out.add(Blk(
+          DetailListCard(
+            progress: true,
+            onTap: () => go(reqPath),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text(forMode('顧問代辦進行中', '代辦進行中'), style: ts(Fs.meta, weight: w700, color: C.active, height: 1.4))),
+                const SizedBox(width: 8),
+                const Pill('辦理中', tone: Tone.blue, bg: C.card),
+              ]),
+              const SizedBox(height: 6),
+              ListTitle(jsString(at(r, 'title'))),
+              if (truthy(at(r, 'stage')))
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text('目前階段：${clientStage(at(r, 'stage'))}', style: ts(Fs.body, color: C.active))),
+              Container(
+                margin: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.only(top: 10),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.progressBorder))),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('目前不用你操作', style: ts(Fs.meta, weight: w700, color: C.jade)),
+                  Text('查看步驟 ›', style: ts(Fs.body, weight: w700, color: C.jade)),
+                ]),
+              ),
             ]),
-          ]),
-        ),
-        bottom: 12,
-      ));
+          ),
+          bottom: 12,
+        ));
+      } else {
+        out.add(Blk(
+          DetailListCard(
+            onTap: () => go(reqPath),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: ListTitle(jsString(at(r, 'title')))),
+                const SizedBox(width: 8),
+                Pill(status, tone: toneOf(requestTone(status))),
+              ]),
+              const SizedBox(height: 4),
+              Row(children: [
+                Expanded(child: ListSub(clientStage(at(r, 'stage')))),
+                const Chev(),
+              ]),
+            ]),
+          ),
+          bottom: 12,
+        ));
+      }
     }
     out.add(Blk(DBtn('有變動？', kind: BtnKind.line, onTap: askChanges), top: 12));
 
@@ -922,7 +988,11 @@ class PlateDetailPageState extends State<PlateDetailPage> {
   }
 
   // ── 到期項目 ─────────────────────────────────────────────────────────────────────
-  Widget dueDate(Object? item) => DueDate(date: str(at(item, 'dueOn')), days: (at(item, 'daysLeft') as num?)?.toInt(), level: str(at(item, 'level')));
+  Widget dueDate(Object? item) => DueDate(
+        date: str(at(item, 'dueOn')),
+        days: (at(item, 'daysLeft') as num?)?.toInt(),
+        level: at(item, 'inProgress') is Map ? 'muted' : str(at(item, 'level')),
+      );
 
   List<Blk> deadlineBlocks() {
     final list = deadlineList(summary), undated = undatedList(summary), shown = shownDeadlines;
@@ -933,7 +1003,8 @@ class PlateDetailPageState extends State<PlateDetailPage> {
       final sub = deadlineSub(item);
       final selfTag = showSelfTag(item as Map), pend = isPending(str(at(item, 'ownerType')), at(item, 'ownerId'), 'date:${jsString(at(item, 'code'))}');
       final prog = item['inProgress'] is Map ? item['inProgress'] as Map : null;
-      final progPrefix = forMode('顧問代辦中', '我們代辦中');
+      final progPrefix = forMode('顧問代辦中', '代辦中');
+      final progTone = prog != null && prog['kind'] == 'work_order' && prog['status'] == '需要你提供資料' ? Tone.amber : Tone.blue;
       final progText = prog == null
           ? ''
           : prog['kind'] == 'work_order'
@@ -941,10 +1012,8 @@ class PlateDetailPageState extends State<PlateDetailPage> {
                   final detail = prog['status'] == '需要你提供資料' ? '等你補件' : clientStage(prog['stage']);
                   return detail.isNotEmpty ? '$progPrefix · $detail' : progPrefix;
                 })()
-              : (() {
-                  final note = prog['note'] == null ? '' : jsString(prog['note']).trim();
-                  return note.isNotEmpty ? '$progPrefix · $note' : progPrefix;
-                })();
+              : progPrefix;
+      final progNote = prog != null && prog['kind'] == 'light' && truthy(prog['note']) ? jsString(prog['note']).trim() : '';
       Widget right;
       if (truthy(at(item, 'editable'))) {
         right = DateEdit(date: dueDate(item), link: '修改', onTap: () => pickDate(item, editing: true));
@@ -964,14 +1033,15 @@ class PlateDetailPageState extends State<PlateDetailPage> {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: prog?['kind'] == 'work_order' && truthy(prog?['requestId']) ? () => go('/request-detail?id=${Uri.encodeQueryComponent(jsString(prog!['requestId']))}') : null,
-                    child: Pill(progText, tone: Tone.blue),
+                    child: Pill(progText, tone: progTone),
                   )
                 else if (selfTag)
                   const Who(selfHandled),
                 if (pend) const PendingTag(),
               ]),
+            if (progNote.isNotEmpty) LineSub('進度：$progNote'),
             if (sub.isNotEmpty) LineSub(sub),
-            if (progText.isEmpty && canEntrust(item)) Padding(padding: const EdgeInsets.only(top: 6), child: Link('委託我們辦 ›', onTap: () => go(entrustPath({...item, 'plateId': at(item, 'plateId')})))),
+            if (progText.isEmpty && canEntrust(item)) Padding(padding: const EdgeInsets.only(top: 6), child: Link('申請代辦 ›', onTap: () => go(entrustPath({...item, 'plateId': at(item, 'plateId')})))),
           ]),
         ),
         right,
@@ -1033,7 +1103,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const LineTitle('90 天過關提醒'),
-                LineSub(enabled ? '每 ${truthy(at(c, 'days')) ? jsString(at(c, 'days')) : 90} 天須過關一次，期限前提醒你' : '車輛不常過關時可開啟，我們會在期限前提醒你'),
+                LineSub(enabled ? '每 ${truthy(at(c, 'days')) ? jsString(at(c, 'days')) : 90} 天須過關一次，期限前提醒你' : '車輛不常過關時可開啟，系統會在期限前提醒你'),
               ]),
             ),
             UniSwitch(checked: enabled, disabled: reminderBusy, onChanged: toggleReminder),
@@ -1442,7 +1512,7 @@ class PlateDetailPageState extends State<PlateDetailPage> {
       out.add(Blk(
         Align(
           alignment: Alignment.centerLeft,
-          child: Link('想由我們代收租金？交給我們代收 ›', onTap: () => go(entrustPath({'code': 'rental_collection', 'name': '出租代收租金', 'plateId': plateId}))),
+          child: Link('需要代收租金？申請代收租金 ›', onTap: () => go(entrustPath({'code': 'rental_collection', 'name': '出租代收租金', 'plateId': plateId}))),
         ),
         bottom: 12,
       ));

@@ -211,7 +211,7 @@ class RentalPageState extends State<RentalPage> with PageShow {
     final ok = await ask(
       context,
       title: '取消這次出租？',
-      msg: forMode('已發出的連結會作廢；已開的換車、換司機工單，顧問會聯絡你。', '已發出的連結會作廢；已開的換車、換司機工單，我們會聯絡你。'),
+      msg: forMode('已發出的連結會作廢；已開的換車、換司機工單，顧問會聯絡你。', '已發出的連結會作廢；已開的換車、換司機工單，專員會聯絡你。'),
       ok: '取消出租',
       cancel: '不取消',
       danger: true,

@@ -19,21 +19,15 @@ List<dynamic> waitingOf(Object? item) {
   return listOf(at(item, 'tasks')).where((t) => at(t, 'status') == '待客戶配合').toList();
 }
 
-// 自管客戶沒有顧問：用語改為「我們」
-String adv(String text, bool selfManaged) => selfManaged ? text.replaceAll('你的顧問', '我們').replaceAll('顧問', '我們') : text;
+// 自管客戶沒有顧問：改用中性用語
+String adv(String text, bool selfManaged) => selfManaged ? text.replaceAll('你的顧問', '線上客服').replaceAll('顧問', '專員') : text;
 
 String nextText(Object? item, bool selfManaged) {
   final step = stepIndex(item);
-  final text = at(item, 'status') == '已取消'
-      ? '這張工單已取消。如有疑問請聯絡你的顧問。'
-      : step == 0
-          ? '顧問會盡快受理，並告訴你需要準備的資料。'
-          : step == 1
-              ? (waitingOf(item).isNotEmpty ? '資料齊全後就會開始辦理。' : '顧問正在整理資料。')
-              : step == 2
-                  ? '正在辦理，有結果會通知你。'
-                  : '已辦理完成。';
-  return adv(text, selfManaged);
+  if (at(item, 'status') == '已取消') return selfManaged ? '這張工單已取消。如有疑問請聯絡線上客服。' : '這張工單已取消。如有疑問請聯絡你的顧問。';
+  if (step == 0) return selfManaged ? '已收到申請，受理後會通知所需資料。' : '顧問會盡快受理，並告訴你需要準備的資料。';
+  if (step == 1) return waitingOf(item).isNotEmpty ? '資料齊全後就會開始辦理。' : selfManaged ? '正在整理資料。' : '顧問正在整理資料。';
+  return step == 2 ? '正在辦理，有結果會通知你。' : '已辦理完成。';
 }
 
 String nowStage(Object? item) => at(item, 'status') == '已取消' ? '已取消' : clientStage(at(item, 'stage'));
@@ -82,4 +76,4 @@ String fileMark(Object? f) => at(f, 'mime') == 'application/pdf' ? 'PDF' : '相'
 String fileSub(Object? item, Object? f) => '${taskTitle(item, at(f, 'taskId'))}${friendlyDate(at(f, 'createdAt'))} · ${sizeText(at(f, 'size'))}';
 
 // 不認得的狀態：現有 App 顯示空白（托管）；自管時 adv(undefined) 會出錯，這裏同樣顯示空白
-String attachmentText(Object? status, bool selfManaged) => adv(attachmentLabel[status] ?? '', selfManaged);
+String attachmentText(Object? status, bool selfManaged) => selfManaged && status == '待確認' ? '核對中' : (attachmentLabel[status] ?? '');

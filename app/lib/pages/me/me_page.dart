@@ -150,10 +150,10 @@ class MePageState extends State<MePage> with PageShow {
                 CardBox(
                   margin: EdgeInsets.zero,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('委託我們辦理', style: ts(Fs.h, weight: w800, color: C.jadeDeep)),
-                    const Subtle('不想自己跑？交給我們辦，省時省心。'),
+                    Text('代辦服務', style: ts(Fs.h, weight: w800, color: C.jadeDeep)),
+                    const Subtle('不想自己跑？可按次申請代辦，省時省心。'),
                     const SizedBox(height: 12),
-                    Btn('委託我們辦一項', kind: BtnKind.line, expand: true, onTap: () => context.push('/requests?entrust=one')),
+                    Btn('申請單次代辦', kind: BtnKind.line, expand: true, onTap: () => context.push('/requests?entrust=one')),
                     const SizedBox(height: 12),
                     Btn('長期委託（談代理方案）', kind: BtnKind.line, expand: true, onTap: () => context.push(longTermPath)),
                   ]),

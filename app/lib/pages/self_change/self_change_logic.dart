@@ -2,6 +2,7 @@
 // （docs/tasks/self-handled-changes-design.md：客戶自行辦理後更新資料，資料立即生效，托管客戶由顧問整件核對）。
 // 不依賴 Flutter，方便逐個情況測試；頁面（self_change_page.dart）只負責畫和接 API。
 import '../../core/js.dart';
+import '../../core/session.dart';
 import '../../core/wording.dart';
 import '../plate_detail/plate_detail_logic.dart' show at, listOf, str;
 
@@ -60,6 +61,7 @@ class SelfChangeForm {
 
   String get kindName => selfChangeNames[kind]!;
   bool get marking => markProof.containsKey(kind);
+  bool get photoRequired => marking && !isSelfManaged();
   bool get pendingHere => listOf(form['pending']).contains(kind);
   bool get stopped => truthy(form['stoppedOn']) && kind != 'stop_renewal';
   String get localName => form['route'] == '粵澳' ? '澳門' : '香港';
@@ -68,8 +70,8 @@ class SelfChangeForm {
   String get intro => marking
       ? '你自己辦好了${markDoing[kind]}？在這裏標記，資料立即生效${forMode('，你的顧問會再核對', '')}。'
       : kind == 'stop_renewal'
-          ? '決定不再續期這個兩地牌（例如已賣車、放棄指標）？告訴我們，停止到期提醒。'
-          : '你自己辦好了${changeDoing[kind]}？在這裏一次更新，資料立即生效${forMode('，你的顧問會再核對', '')}。自行辦理的變更，請在辦好後 7 天內更新。';
+          ? forMode('決定不再續期這個兩地牌（例如已賣車、放棄指標）？告訴我們，停止到期提醒。', '決定不再續期這個兩地牌（例如已賣車、放棄指標）？標記後將停止到期提醒。')
+          : '你自己辦好了${changeDoing[kind]}？在這裏一次更新，資料立即生效${forMode('，你的顧問會再核對。自行辦理的變更，請在辦好後 7 天內更新。', '。')}';
 
   String get cardHint => switch (kind) {
         'crossing_change' => '拍下新卡正面，系統會讀出新的通行口岸。',
@@ -168,7 +170,7 @@ class SelfChangeForm {
     if (kind == 'crossing_change' && cardText['crossing']!.trim().isEmpty) return '請填寫新的通行口岸';
     if (kind == 'company_change' && cardText['company']!.trim().isEmpty && cardText['contractor']!.trim().isEmpty) return '請填寫新的商號或內承單位';
     if (kind == 'replacement' && cardText['serial']!.trim().isEmpty) return '請填寫新卡的卡面流水號';
-    if (marking && photos == 0) return '請附上${markProof[kind]}相片';
+    if (photoRequired && photos == 0) return '請附上${markProof[kind]}相片';
     return '';
   }
 
