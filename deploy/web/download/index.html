@@ -25,6 +25,7 @@
 <meta property="og:image:height" content="600">
 <meta property="og:image:alt" content="跨境車牌管家 App 圖示：iPhone、Android 手機 App">
 <meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="only light">
 <meta name="theme-color" content="#F7F6F1">
 <!-- iPhone 的 Safari 頂部顯示「在 App Store 打開」橫額 -->
 <meta name="apple-itunes-app" content="app-id=6830245100, app-argument=https://dualplate.masterappinc.com/">
@@ -45,6 +46,7 @@
 </script>
 <style>
   :root {
+    color-scheme: only light;
     --jade: #0F5C4A; --jade-deep: #0B3B30; --plate-yellow: #F2C230;
     --paper: #F7F6F1; --card: #FFFFFF; --ink: #14201B; --ink-2: #4E5D55; --ink-3: #85918A; --rule: #E2E1D8;
     --stage: 288px; --icon: 200px; --scale: .1953125; /* 200 / 1024 */
@@ -131,7 +133,7 @@
   /* 下載按鈕：桌面一行三個，提示在安卓按鈕下面 */
   .downloads { display: flex; align-items: center; justify-content: center; gap: 24px; padding-bottom: 40px; }
   .badge { display: block; height: var(--badge); border-radius: 8px; }
-  .badge img { display: block; height: 100%; }
+  .badge img { display: block; width: auto; height: 100%; }
   .badge:focus-visible, .apk:focus-visible { outline: 2px solid var(--plate-yellow); outline-offset: 3px; }
   a.badge { transition: transform .12s ease-out; }
   a.badge:active { transform: scale(.98); }
@@ -161,7 +163,7 @@
   /* 手機：商店徽章一行兩個，安卓按鈕佔整行 */
   @media (max-width: 600px) {
     :root { --stage: 236px; --icon: 160px; --scale: .15625; /* 160 / 1024 */ }
-    main { padding: 24px 24px calc(32px + 6vh); }
+    main { padding: 24px 24px max(88px, calc(32px + 6vh)); }
     /* 兩個徽章一行，安卓按鈕佔整行、與徽章左右對齊（英文徽章較寬，間距收到 14 才放得進 342） */
     .downloads { display: grid; grid-template-columns: auto auto; column-gap: 24px; row-gap: 16px; padding-bottom: 0; }
     html[data-lang="en"] .downloads { column-gap: 14px; }
@@ -283,7 +285,7 @@
   <div class="downloads">
     <a class="badge" href="https://apps.apple.com/app/id6830245100">
       <img id="apple-badge" alt="在 App Store 下載">
-      <noscript><img src="badges/app-store-zh-hk.svg" alt="在 App Store 下載"></noscript>
+      <noscript><img src="badges/app-store-zh-hk.png" alt="在 App Store 下載"></noscript>
     </a>
     <!-- Google Play 未上架：灰掉、不可按；上架後改成 <a class="badge google" href="…">，並刪去下面的提示 -->
     <span class="badge google off" id="google-badge" aria-disabled="true" title="Google Play 尚未上架">
@@ -371,7 +373,7 @@
       'zh-Hant': {
         sub: ['兩地車牌、批文卡和公司到期事項，', '在手機上一眼看清。'],
         hint: ['Google Play 尚未上架，請先下載 APK'],
-        apple: ['badges/app-store-zh-hk.svg', '在 App Store 下載'],
+        apple: ['badges/app-store-zh-hk.png', '在 App Store 下載'],
         google: ['badges/google-play-zh-hk.png', 'Google Play（尚未上架）', 'Google Play 尚未上架'],
         icon: '跨境車牌管家 App 圖示', qrAlt: '下載頁二維碼',
         wxTitle: 'Android 手機請在瀏覽器下載', wxLead: '微信、QQ 內不能直接下載 APK。',
@@ -387,7 +389,7 @@
         title: '跨境車牌管家 App｜中港牌、粤澳牌自己管理，也可委托代办',
         sub: ['两地车牌、批文卡和公司到期事项，', '在手机上一眼看清。'],
         hint: ['Google Play 尚未上架，请先下载 APK'],
-        apple: ['badges/app-store-zh-cn.svg', '下载 App Store'],
+        apple: ['badges/app-store-zh-cn.png', '下载 App Store'],
         google: ['badges/google-play-zh-cn.png', 'Google Play（尚未上架）', 'Google Play 尚未上架'],
         icon: '跨境車牌管家 App 图标', qrAlt: '下载页二维码',
         wxTitle: 'Android 手机请在浏览器下载', wxLead: '微信、QQ 内不能直接下载 APK。',
@@ -403,7 +405,7 @@
         title: '跨境車牌管家 App | Manage your cross-boundary plates yourself, or let us handle them',
         sub: ['Dual plates, approval cards and company deadlines,', 'clear at a glance on your phone.'],
         hint: ['Google Play coming soon —', 'please use the APK for now'],
-        apple: ['badges/app-store-en.svg', 'Download on the App Store'],
+        apple: ['badges/app-store-en.png', 'Download on the App Store'],
         google: ['badges/google-play-en.png', 'Google Play (coming soon)', 'Google Play coming soon'],
         icon: '跨境車牌管家 app icon', qrAlt: 'QR code for the download page',
         wxTitle: 'Please download on Android in your browser', wxLead: 'The APK can\'t be downloaded inside WeChat or QQ.',
